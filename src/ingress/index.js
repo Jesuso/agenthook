@@ -18,11 +18,12 @@ export const INGRESS = {
 
 /**
  * @param {import('../types/config.js').Config} cfg
+ * @param {Parameters<import('../types/ingress.js').IngressFactory>[1]} [opts]
  * @returns {import('../types/ingress.js').Ingress}
  */
-export function createIngress(cfg) {
+export function createIngress(cfg, opts) {
   const type = cfg.ingress?.type || "manual";
   const factory = INGRESS[type];
   if (!factory) throw new Error(`unknown ingress "${type}". Known: ${Object.keys(INGRESS).join(", ")}`);
-  return factory(cfg);
+  return factory(cfg, opts);
 }

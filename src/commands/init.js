@@ -629,7 +629,7 @@ export async function init(args, opts) {
   console.log(`\nNext:`);
   const appKeyVar = /^\$\{(\w+)\}$/.exec(String(tracker.auth?.privateKey ?? ""))?.[1];
   const envs = [...(tokenEnv ? [tokenEnv] : []), ...(appKeyVar ? [appKeyVar] : []), ...(forgeTokenEnv && forgeTokenEnv !== tokenEnv ? [forgeTokenEnv] : [])];
-  if (envs.length) console.log(`  - ensure ${envs.join(", ")}${config.ingress.type === "ngrok" ? " (+ ngrok authtoken)" : ""} is set in your env/.env`);
+  if (envs.length) console.log(`  - ensure ${envs.join(", ")}${ingress.describe().authHint || ""} is set in your env/.env`);
   if (tracker.auth) console.log(`  - GitHub App: see docs/github-app.md (agents still push and comment with their own $GITHUB_TOKEN / gh auth, passed through the agent env allowlist — see agentEnvPassthrough)`);
   if (bindings) console.log(`  - tracker.pipeline is bound to the stages you picked (${pipeline.map((s) => s.id).join(" → ")}) — add more steps for a longer pipeline`);
   else console.log(`  - EDIT tracker.pipeline: replace the TODO_* section gids and add steps`);

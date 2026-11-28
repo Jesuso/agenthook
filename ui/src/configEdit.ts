@@ -447,7 +447,7 @@ const INGRESS_KEYS: Record<string, string[]> = { ngrok: ["authtoken", "domain", 
 /** `sectionFields("ingress")` narrowed to what the effective ingress type reads; an unknown type shows none. */
 export function ingressFields(type: string): { common: SchemaEntry[]; advanced: SchemaEntry[] } {
   const keys = Object.hasOwn(INGRESS_KEYS, type) ? INGRESS_KEYS[type] : [];
-  const { common, advanced } = sectionFields("ingress", undefined);
+  const { common, advanced } = sectionFields("ingress", type);
   const keep = (e: SchemaEntry) => keys.includes(e.path[1]);
   return { common: common.filter(keep), advanced: advanced.filter(keep) };
 }

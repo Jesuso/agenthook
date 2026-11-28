@@ -11,6 +11,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
+import { onPath } from "../exec.js";
 
 const BUF_MAX = 64 * 1024; // keep only the recent output: enough to parse + report a tail
 const TAIL_LINES = 20;
@@ -47,6 +48,13 @@ export function bareHostname(h) {
     .replace(/\/+$/, "");
 }
 
+/** The named-tunnel rule, shared by `up()`'s validation and `checks()`: both or neither of
+ * tunnel/hostname — a named tunnel needs both, a quick tunnel needs neither.
+ * @param {string} tunnel @param {string} hostname @returns {boolean} */
+export function namedTunnelOk(tunnel, hostname) {
+  return !!tunnel === !!hostname;
+}
+
 /** @param {string} text */
 const tail = (text) => text.split(/\r?\n/).filter(Boolean).slice(-TAIL_LINES).join("\n");
 
@@ -77,7 +85,7 @@ async function stop(proc) {
 
 /** `timeoutMs` (default 30s) bounds startup; tests shorten it. Not a config key.
  * @type {import('../types/ingress.js').IngressFactory} */
-export function createCloudflaredIngress(cfg, { timeoutMs = 30_000 } = {}) {
+export function createCloudflaredIngress(cfg, { timeoutMs = 30_000, has = onPath } = {}) {
   const opts = cfg.ingress || { type: "cloudflared" };
   const tunnel = opts.tunnel || "";
   const hostname = bareHostname(opts.hostname);
@@ -94,12 +102,27 @@ export function createCloudflaredIngress(cfg, { timeoutMs = 30_000 } = {}) {
   return {
     describe: () => ({ name: "cloudflared", ephemeral: !named }),
 
+    checks: () => {
+      /** @type {import('../types/ingress.js').IngressCheck[]} */
+      const out = [{ ok: has(bin), label: "cloudflared binary on PATH", manual: "install cloudflared or put it on PATH (or set $CLOUDFLARED)" }];
+      if (tunnel || hostname) {
+        const ok = namedTunnelOk(tunnel, hostname);
+        out.push({
+          ok,
+          label: "cloudflared named tunnel: tunnel + hostname both set",
+          note: ok ? "" : `missing ingress.${tunnel ? "hostname" : "tunnel"}`,
+          manual: "set both ingress.tunnel and ingress.hostname, or neither for a quick tunnel",
+        });
+      }
+      return out;
+    },
+
     onExit(listener) {
       exitListener = listener;
     },
 
     async up(port) {
-      if (!!tunnel !== !!hostname) {
+      if (!namedTunnelOk(tunnel, hostname)) {
         throw new Error(
           `cloudflared: a named tunnel needs both ingress.tunnel and ingress.hostname ` +
             `(got ${tunnel ? `tunnel "${tunnel}"` : "no tunnel"}, ${hostname ? `hostname "${hostname}"` : "no hostname"}). ` +

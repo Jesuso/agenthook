@@ -9,6 +9,7 @@
 // serve proxy strips the mount point before proxying (http.StripPrefix, tailscale#6571), so
 // https://<host>/<stateKey>/forge reaches the receiver as /forge: only publicUrl carries the path.
 import { execFile } from "node:child_process";
+import { onPath } from "../exec.js";
 
 const INSTALL_HINT = [
   "Install Tailscale: https://tailscale.com/download",
@@ -53,7 +54,7 @@ export function statusProblem(json) {
 
 /** `timeoutMs` (default 30s) bounds each CLI call; `run` replaces execFile in tests. Not config keys.
  * @type {import('../types/ingress.js').IngressFactory} */
-export function createTailscaleIngress(cfg, { timeoutMs = 30_000, run = execRun } = {}) {
+export function createTailscaleIngress(cfg, { timeoutMs = 30_000, run = execRun, has = onPath } = {}) {
   const bin = process.env.TAILSCALE || "tailscale";
   const mountPath = "/" + cfg.stateKey;
   let mounted = false;
@@ -80,6 +81,8 @@ export function createTailscaleIngress(cfg, { timeoutMs = 30_000, run = execRun 
 
   return {
     describe: () => ({ name: "tailscale", ephemeral: false }),
+
+    checks: () => [{ ok: has(bin), label: "tailscale binary on PATH", manual: "install tailscale or put it on PATH (or set $TAILSCALE)" }],
 
     async up(port) {
       const st = await call(["status", "--json"]);

@@ -26,12 +26,17 @@ Each lives behind its own one-interface adapter. See `docs/agenthook-v2.md` for 
   managed — quick tunnel ephemeral, named tunnel (`tunnel` + `hostname`) stable; logs to
   `<logDir>/cloudflared.log` — `tailscale` stable — one-shot `tailscale funnel --bg --set-path
   /<stateKey>` calls, no child; Tailscale strips the mount before proxying, so only `publicUrl`
-  carries the path — and `manual`/`hosted` static). Registry `INGRESS` keyed by `cfg.ingress.type`. Interface: `describe() → {name,ephemeral}`,
+  carries the path — and `manual`/`hosted` static). Registry `INGRESS` keyed by `cfg.ingress.type`. Interface: `describe() → {name,ephemeral,authHint?}`,
   `up(port) → {url}`, `down()`, optional `wizardSteps`, optional `onExit(listener)` — cloudflared
   and ngrok call `listener(reason)` at most once if their managed tunnel dies unexpectedly after
   `up()` resolved (never on `down()` or a startup failure); boot wires it to a heartbeat
   `ingressDown` field that `status`/`doctor` surface (tailscale/manual have no child to watch, so
-  no `onExit`).
+  no `onExit`). Optional `checks() → {ok,label,note?,manual}[]` — each adapter's own preflight
+  (binary on PATH, cloudflared's tunnel/hostname-both-or-neither rule shared with its `up()`
+  validation, manual/hosted's `ingress.url` set); synchronous, so `doctor` runs it before `up()`.
+  The PATH probe it uses is injected via the factory's `has` opt (default `onPath`), not a method
+  argument — `doctor` calls `createIngress(cfg, { has }).checks?.()` instead of branching on
+  `ingress.type` itself.
 - `src/sandbox/*.js` + `index.js` — optional sandbox adapters (`docker`, `podman`, both
   `container.js`). `readiness.js` holds `sandboxRuntimeChecks`/`buildImage`, the runtime + image
   readiness checks shared by `doctor` (`sandboxChecks`) and `ah ui`'s sandbox readiness card.

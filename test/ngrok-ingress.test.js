@@ -108,3 +108,12 @@ test("onExit: does not fire on down()", async () => {
     assert.equal(reasons.length, 0);
   });
 });
+
+test("checks(): binary on PATH", () => {
+  const cfg = /** @type {any} */ ({ ingress: { type: "ngrok" } });
+  const seen = [];
+  const has = (bin) => (seen.push(bin), true);
+  assert.deepEqual(createNgrokIngress(cfg, { has }).checks(), [{ ok: true, label: "ngrok binary on PATH", manual: "install ngrok or put it on PATH (or set $NGROK)" }]);
+  assert.deepEqual(seen, ["ngrok"]);
+  assert.equal(createNgrokIngress(cfg, { has: () => false }).checks()[0].ok, false);
+});
