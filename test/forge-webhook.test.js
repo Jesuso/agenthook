@@ -5,7 +5,8 @@ import "./_setup.js"; // first: isolate AGENTHOOK_HOME even for single-file `nod
 import test from "node:test";
 import assert from "node:assert/strict";
 import { verifyHubSignature } from "../src/hmac.js";
-import { createGithubForge, refFromBranch, isForgePath, parseGithubRemote, forgeOffer, mergeStepCandidates, forgeBlock } from "../src/forges/github.js";
+import { createGithubForge, refFromBranch, isForgePath, forgeOffer, mergeStepCandidates, forgeBlock } from "../src/forges/github.js";
+import { parseGithubRemote } from "../src/github/remote.js";
 import { forge, makeStore, pipeline, sign, ctx, merged } from "./_forge-helpers.js";
 
 // --- shared verifier ---

@@ -13,7 +13,7 @@
 import fs from "node:fs";
 import { loadConfig } from "../config/load.js";
 import { createStore } from "../store/index.js";
-import { createAdapter } from "../trackers/index.js";
+import { createAdapter, trackerCaps } from "../trackers/index.js";
 import { localBoardPath, normalizeBlockedBy, openBlockersOf } from "../trackers/local.js";
 import { readProfile } from "../heartbeat.js";
 import { controlRequest } from "../control/client.js";
@@ -24,7 +24,7 @@ export async function ticket(args) {
   const sub = args._[0];
   if (sub !== "add" && sub !== "ls") die(`usage: agenthook ticket add "<title>" [--body <text> | --file <path>] [--step <id>] [--blocked-by <ref,ref>]\n       agenthook ticket ls [--json]`);
   const cfg = loadConfig({ configPath: args.config });
-  if (cfg.provider !== "local") {
+  if (trackerCaps(cfg.provider).needsToken) {
     let platform = cfg.provider;
     try {
       platform = createAdapter(cfg, createStore(cfg.dataDir)).describe().platform;

@@ -9,7 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { runWizard } from "../wizard.js";
-import { TRACKERS, createAdapter } from "../trackers/index.js";
+import { TRACKERS, createAdapter, trackerCaps } from "../trackers/index.js";
 import { INGRESS } from "../ingress/index.js";
 import { FORGES } from "../forges/index.js";
 import { forgeOffer, mergeStepCandidates, forgeBlock } from "../forges/github.js";
@@ -420,7 +420,7 @@ export async function init(args, opts) {
     },
   ]);
   // GitHub trackers may authenticate as a GitHub App instead of a personal token.
-  const isGithub = trackerAns.type === "github" || trackerAns.type === "github-projects";
+  const isGithub = trackerCaps(trackerAns.type).githubAuth;
   const { _auth: authKind } = isGithub
     ? await runWizard([
         {

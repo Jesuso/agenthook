@@ -35,7 +35,7 @@ import { verifyHubSignature } from "../hmac.js";
 import { checkOwner, MoveRefusedError } from "./owner.js";
 import { createGithubAuth, githubFetch } from "../github/auth.js";
 import { githubRunCredentials, originUrl } from "../github/run-token.js";
-import { parseGithubRemote } from "../forges/github.js";
+import { parseGithubRemote } from "../github/remote.js";
 
 /** Is `issue` an epic — its type matches `epicType`, OR it carries `epicLabel` (any
  * case). A plain parent with sub-issues but no type/label is never an epic.

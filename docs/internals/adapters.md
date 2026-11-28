@@ -21,7 +21,10 @@ Each lives behind its own one-interface adapter. See `docs/agenthook-v2.md` for 
   `createTask({name, description?, stepId?, blockedBy?})` (`local` only: add one item under the next numeric ref and push
   its `step:<id>:<ref>` job — `agenthook ticket add`; a `blockedBy` item is written but not pushed, the local
   adapter's in-process close-release — a move into a done stage — fires it with an `unblock:` job). `openBlockers`
-  is implemented by asana, github and local.
+  is implemented by asana, github and local. `index.js` also exports `TRACKER_CAPS`/`trackerCaps(type)` —
+  static per-type `{repository, needsToken, githubAuth}` metadata a config-less caller (doctor, init,
+  config validation, heartbeat) reads instead of branching on the tracker type's name; see
+  [trackers.md](trackers.md).
 - `src/ingress/*.js` + `index.js` — ingress adapters (`ngrok` managed/ephemeral, `cloudflared`
   managed — quick tunnel ephemeral, named tunnel (`tunnel` + `hostname`) stable; logs to
   `<logDir>/cloudflared.log` — `tailscale` stable — one-shot `tailscale funnel --bg --set-path

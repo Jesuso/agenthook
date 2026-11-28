@@ -39,6 +39,8 @@ import { promisify } from "node:util";
 import { verifyHubSignature } from "../hmac.js";
 import { createGithubAuth, githubFetch } from "../github/auth.js";
 import { githubRunCredentials, originUrl } from "../github/run-token.js";
+import { parseGithubRemote } from "../github/remote.js";
+import { trackerCaps } from "../trackers/index.js";
 import { DEFAULT_BRANCH_PREFIX, HOST_GIT_TIMEOUT_MS, gitArgv } from "../worktree.js";
 
 const pexecFile = promisify(execFile);
@@ -96,15 +98,6 @@ export function prClosesIssue({ body, baseRef, defaultBranch }, ref, repository)
   return false;
 }
 
-/** Parse a git remote URL into "owner/name", or null for anything that isn't a
- * github.com remote (ssh, https, scp-like `git@`, with or without `.git`).
- * @param {string|null|undefined} url @returns {string|null} */
-export function parseGithubRemote(url) {
-  if (typeof url !== "string" || !url) return null;
-  const m = url.match(/^(?:https?:\/\/|ssh:\/\/git@|git@)github\.com[:/]([^/]+)\/([^/]+?)(?:\.git)?\/?$/);
-  return m ? `${m[1]}/${m[2]}` : null;
-}
-
 /** What `init` should offer for the forge question: default yes when the tracker
  * is already `github` (reuse its repo) or the repo's remote is github.com (parse
  * it); default no (and no repository) otherwise.
@@ -155,7 +148,10 @@ export function createGithubForge(cfg, store, /** @type {{publishGitTimeoutMs?: 
   const auth = createGithubAuth(fc); // a token, or a GitHub App's installation token
   const [owner, repo] = fc.repository ? String(fc.repository).split("/") : [fc.owner, fc.repo];
   // A github tracker on this same repo closes the issue itself when the PR says `Closes #<ref>`
-  // (#588): the merge job then carries `boardCloses` and dispatch doesn't bridge it.
+  // (#588): the merge job then carries `boardCloses` and dispatch doesn't bridge it. Kept as an
+  // explicit "github" check (#892) rather than trackerCaps().repository — a github-projects
+  // board can span several repos, so its `repository` is only a hint (used for run-token
+  // scoping below), never a guarantee this issue lives in the forge's repo.
   const tc = cfg.tracker;
   const issueRepo = cfg.provider === "github" ? (tc?.repository ?? (tc?.owner && tc?.repo ? `${tc.owner}/${tc.repo}` : null)) : null;
   const sameRepoTracker = !!issueRepo && String(issueRepo).toLowerCase() === `${owner}/${repo}`.toLowerCase();
@@ -333,7 +329,7 @@ export function createGithubForge(cfg, store, /** @type {{publishGitTimeoutMs?: 
   // checkout's `origin` (else this forge's repository); the issue repo the task URL's (else a
   // GitHub tracker's repository).
   const forgeRepo = owner && repo ? `${owner}/${repo}` : null;
-  const trackerRepo = cfg.provider === "github" || cfg.provider === "github-projects" ? (cfg.tracker?.repository ?? null) : null;
+  const trackerRepo = trackerCaps(cfg.provider).repository(cfg.tracker);
   const runCredentials = githubRunCredentials(fc, cfg, { codeRepo: (p) => parseGithubRemote(originUrl(p)) ?? forgeRepo, issueRepo: trackerRepo });
 
   // --- Outbox publishing (#825) — hub-side, under the forge's own credentials: a remote

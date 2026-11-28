@@ -55,6 +55,7 @@ import { archiveRoot, archiveStateDir } from "../archive.js";
 import { registryDir } from "../config/locations.js";
 import { TICKET_BODY_MAX } from "../ops.js";
 import { normalizeBlockedBy } from "../trackers/local.js";
+import { trackerCaps } from "../trackers/index.js";
 import { readProfile } from "../heartbeat.js";
 import { readMarker, tildify } from "../profile.js";
 import { readConfigFile, writeConfigFile } from "./config.js";
@@ -473,7 +474,7 @@ export function createUiServer({ port, token, distDir, host: listenHost = "127.0
       if (!sock) return send(res, 404);
       const prof = readProfile(profile, registry);
       const tracker = typeof prof.heartbeat?.tracker === "string" ? prof.heartbeat.tracker : prof.provider;
-      if (tracker && tracker !== "local")
+      if (tracker && trackerCaps(tracker).needsToken)
         return sendStatusJson(res, 409, { error: "ticket add is for local-board profiles — add work on the tracker's board" });
       const args = { title, ...(typeof bodyText === "string" && bodyText ? { body: bodyText } : {}), ...(step ? { step } : {}), ...(blockers ? { blockedBy: blockers } : {}) };
       callControl(sock.sockPath, "ticket_add", args, releaseTimeoutMs).then(({ status, body: result }) => {

@@ -15,6 +15,7 @@ import { NAME_ERROR, STATE_ID_ERROR, BRANCH_PREFIX_RE, validName, ENV_PATTERN_RE
 import { harnessesErrors } from "./harnesses.js";
 import { stepErrors } from "./steps.js";
 import { sandboxErrors } from "./sandbox.js";
+import { trackerCaps } from "../../trackers/index.js";
 
 /**
  * Structural validation of a config object WITHOUT resolving it: pure (no fs, no env, no
@@ -127,7 +128,7 @@ export function validateRawConfig(raw) {
   // (an installation token is the App's bot), so the tracker's assigneeLogin is required —
   // fail closed rather than fall back to /user or `viewer`.
   if (tracker?.auth != null) {
-    if (tracker.type !== "github" && tracker.type !== "github-projects") errors.push(`config: "tracker.auth" is only supported on the github and github-projects trackers.`);
+    if (!trackerCaps(tracker.type).githubAuth) errors.push(`config: "tracker.auth" is only supported on the github and github-projects trackers.`);
     else {
       errors.push(...githubAuthErrors(tracker.auth, "tracker.auth"));
       const login = tracker.assigneeLogin;
