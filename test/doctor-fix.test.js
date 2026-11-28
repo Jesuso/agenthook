@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import net from "node:net";
 import { spawnSync } from "node:child_process";
-import { applyFixes, fixableCount, report, instructionLints, ingressChecks, ingressLivenessLints, runChecks } from "../src/commands/doctor.js";
+import { applyFixes, fixableCount, report, instructionLints, ingressLivenessLints, runChecks } from "../src/commands/doctor.js";
 import { worktreeDir } from "../src/paths.js";
 import { loadConfig } from "../src/config/load.js";
 import { instructionTargets } from "../src/heartbeat.js";
@@ -283,14 +283,6 @@ test("doctor: the summary names how many problems --fix can handle, only when > 
   assert.ok(!quiet.some((l) => /doctor --fix/.test(l)), "no hint in the post-fix report");
 });
 
-test("ingressChecks: tailscale needs only its binary, not ingress.url", () => {
-  const seen = [];
-  const checks = ingressChecks({ type: "tailscale" }, (bin) => (seen.push(bin), true));
-  assert.deepEqual(checks, [{ ok: true, label: "tailscale binary on PATH", manual: "install tailscale or put it on PATH (or set $TAILSCALE)" }]);
-  assert.deepEqual(seen, ["tailscale"]);
-  assert.equal(ingressChecks({ type: "tailscale" }, () => false)[0].ok, false);
-});
-
 test("ingressLivenessLints: warns with a manual restart fix when up and ingressDown; [] otherwise", () => {
   const down = ingressLivenessLints({ up: true, heartbeat: { ingress: "cloudflared", ingressDown: { at: "2026-01-02T00:00:00.000Z", reason: "exited (1)" } } });
   assert.equal(down.length, 1);
@@ -302,5 +294,11 @@ test("ingressLivenessLints: warns with a manual restart fix when up and ingressD
   assert.deepEqual(ingressLivenessLints({ up: false, heartbeat: { ingress: "cloudflared", ingressDown: { at: "x", reason: "y" } } }), []);
   assert.deepEqual(ingressLivenessLints({ up: true, heartbeat: { ingress: "cloudflared" } }), []);
   assert.deepEqual(ingressLivenessLints({ up: true, heartbeat: null }), []);
+});
+
+test("runChecks: the ingress adapter's own checks() show up, not a doctor-side branch", async () => {
+  const { cfg } = cleanProfile({ ingress: { type: "ngrok" } });
+  const checks = await runChecks(cfg, io({ onPath: () => false }));
+  assert.ok(checks.some((c) => c.label === "ngrok binary on PATH" && c.ok === false));
 });
 

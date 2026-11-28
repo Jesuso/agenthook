@@ -45,6 +45,7 @@ import { TRACKER_AGENT_ENV, TRACKER_EGRESS_HOSTS } from "../trackers/index.js";
 import { FORGE_AGENT_ENV, FORGE_EGRESS_HOSTS } from "../forges/index.js";
 import { egressPolicy, egressRules, needsEgressProxy, parseRule } from "../sandbox/egress.js";
 import { isPrivateAddress } from "../sandbox/egress-proxy.mjs";
+import { createIngress } from "../ingress/index.js";
 
 const UI_SRC_DIR = fileURLToPath(new URL("../../ui/src/", import.meta.url));
 const UI_DIST_DIR = fileURLToPath(new URL("../../ui/dist/", import.meta.url));
@@ -837,25 +838,6 @@ function gitlabForgeLints(fc) {
     out.push({ level: "warn", label: "forge.baseUrl is an http(s) URL", note: `"${fc.baseUrl}"` });
   }
   return out;
-}
-
-/** The ingress preflight: a managed tunnel needs its binary on PATH (cloudflared also both or
- * neither of tunnel/hostname); tailscale needs only its CLI; a static ingress needs ingress.url.
- * @param {import('../types/ingress.js').IngressConfig} ingress @param {(bin: string) => boolean} [has]
- * @returns {{ ok: boolean, label: string, note?: string, manual: string }[]} */
-export function ingressChecks(ingress, has = onPath) {
-  if (ingress.type === "ngrok") return [{ ok: has(process.env.NGROK || "ngrok"), label: "ngrok binary on PATH", manual: "install ngrok or put it on PATH (or set $NGROK)" }];
-  if (ingress.type === "tailscale") return [{ ok: has(process.env.TAILSCALE || "tailscale"), label: "tailscale binary on PATH", manual: "install tailscale or put it on PATH (or set $TAILSCALE)" }];
-  if (ingress.type === "cloudflared") {
-    /** @type {{ ok: boolean, label: string, note?: string, manual: string }[]} */
-    const checks = [{ ok: has(process.env.CLOUDFLARED || "cloudflared"), label: "cloudflared binary on PATH", manual: "install cloudflared or put it on PATH (or set $CLOUDFLARED)" }];
-    if (ingress.tunnel || ingress.hostname) {
-      const ok = !!ingress.tunnel && !!ingress.hostname;
-      checks.push({ ok, label: "cloudflared named tunnel: tunnel + hostname both set", note: ok ? "" : `missing ingress.${ingress.tunnel ? "hostname" : "tunnel"}`, manual: "set both ingress.tunnel and ingress.hostname, or neither for a quick tunnel" });
-    }
-    return checks;
-  }
-  return [{ ok: !!ingress.url, label: `ingress.url set (${ingress.type})`, note: ingress.url || "missing", manual: "set ingress.url in the config" }];
 }
 
 /** A managed tunnel that died after boot: `status` already shows DOWN, but this is the only place
@@ -1673,7 +1655,7 @@ export async function runChecks(cfg, io = {}) {
   };
   for (const l of hermesLints(cfg, { sourceHome: hermesSourceHome(), readFile })) warn(l.label, l.note);
 
-  for (const c of ingressChecks(cfg.ingress, have)) add(c.ok, c.label, c.note, { manual: c.manual });
+  for (const c of createIngress(cfg, { has: have }).checks?.() ?? []) add(c.ok, c.label, c.note, { manual: c.manual });
   ingressLivenessLints(profile).forEach(finding);
   harnessQuotaLints(profile).forEach(finding);
   checks.push(...(await sandboxChecks(cfg, { run, has: have, build })));

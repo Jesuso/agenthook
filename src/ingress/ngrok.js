@@ -10,6 +10,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
+import { onPath } from "../exec.js";
 
 /**
  * The https tunnel that forwards to local `port` (ngrok reports it as `config.addr`, e.g.
@@ -39,7 +40,7 @@ export function webAddrFromLog(log) {
 }
 
 /** @type {import('../types/ingress.js').IngressFactory} */
-export function createNgrokIngress(cfg) {
+export function createNgrokIngress(cfg, { has = onPath } = {}) {
   const opts = cfg.ingress || { type: "ngrok" };
   const webAddr = opts.webAddr || "127.0.0.1:4040";
   const bin = process.env.NGROK || "ngrok";
@@ -73,7 +74,9 @@ export function createNgrokIngress(cfg) {
   }
 
   return {
-    describe: () => ({ name: "ngrok", ephemeral: !opts.domain }),
+    describe: () => ({ name: "ngrok", ephemeral: !opts.domain, authHint: " (+ ngrok authtoken)" }),
+
+    checks: () => [{ ok: has(bin), label: "ngrok binary on PATH", manual: "install ngrok or put it on PATH (or set $NGROK)" }],
 
     onExit(listener) {
       exitListener = listener;

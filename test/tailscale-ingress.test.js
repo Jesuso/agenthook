@@ -133,3 +133,12 @@ test("down: a failing removal is logged, never thrown", async () => {
   }
   assert.match(logged.join("\n"), /boom/);
 });
+
+test("checks(): needs only its binary, not ingress.url", () => {
+  const seen = [];
+  const has = (bin) => (seen.push(bin), true);
+  const checks = createTailscaleIngress(cfg, { has }).checks();
+  assert.deepEqual(checks, [{ ok: true, label: "tailscale binary on PATH", manual: "install tailscale or put it on PATH (or set $TAILSCALE)" }]);
+  assert.deepEqual(seen, ["tailscale"]);
+  assert.equal(createTailscaleIngress(cfg, { has: () => false }).checks()[0].ok, false);
+});

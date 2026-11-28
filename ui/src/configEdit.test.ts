@@ -807,7 +807,7 @@ describe("Tracker / Forge / Ingress helpers (#341)", () => {
   });
 
   it("setCount skips unset, empty and default values", () => {
-    const adv = sectionFields("ingress", undefined).advanced;
+    const adv = sectionFields("ingress", "ngrok").advanced;
     expect(setCount({ webAddr: "127.0.0.1:4040" }, adv)).toBe(0);
     expect(setCount({ webAddr: "127.0.0.1:4041" }, adv)).toBe(1);
     expect(setCount(undefined, adv)).toBe(0);

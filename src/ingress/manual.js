@@ -9,6 +9,12 @@ export function createManualIngress(cfg) {
   return {
     describe: () => ({ name: "manual", ephemeral: false }),
 
+    checks: () => {
+      const url = cfg.ingress?.url;
+      const type = cfg.ingress?.type || "manual";
+      return [{ ok: !!url, label: `ingress.url set (${type})`, note: url || "missing", manual: "set ingress.url in the config" }];
+    },
+
     async up() {
       const url = cfg.ingress?.url;
       if (!url) {

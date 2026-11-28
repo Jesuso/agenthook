@@ -7,7 +7,6 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { createCloudflaredIngress, quickUrlFromLog, connectedFromLog, bareHostname } from "../src/ingress/cloudflared.js";
 import { createIngress } from "../src/ingress/index.js";
-import { ingressChecks } from "../src/commands/doctor.js";
 
 // A real quick-tunnel start (cloudflared 2024.x logs to stderr).
 const QUICK_LOG = `2024-06-01T10:00:00Z INF Thank you for trying Cloudflare Tunnel. Doing so, without a Cloudflare account, is a quick way to experiment and try it out. However, be aware that these account-less Tunnels have no uptime guarantee, are subject to the Cloudflare Online Services Terms of Use (https://www.cloudflare.com/website-terms/), and Cloudflare reserves the right to investigate your use of Tunnels for violations of such terms. If you intend to use Tunnels in production you should use a pre-created named tunnel by following: https://developers.cloudflare.com/cloudflare-one/connections/connect-networks
@@ -204,16 +203,20 @@ test("down: the log is complete immediately after down() resolves (large buffere
   });
 });
 
-test("doctor ingressChecks: cloudflared checks its binary and never demands ingress.url", () => {
+test("checks(): binary on PATH; never demands tunnel/hostname for a quick tunnel", () => {
+  const dir = tmp();
   const has = () => true;
-  assert.deepEqual(ingressChecks({ type: "cloudflared" }, has).map(({ ok, label }) => ({ ok, label })), [{ ok: true, label: "cloudflared binary on PATH" }]);
-  assert.equal(ingressChecks({ type: "cloudflared" }, () => false)[0].ok, false);
-  const half = ingressChecks({ type: "cloudflared", tunnel: "agenthook" }, has);
+  assert.deepEqual(createCloudflaredIngress(cfgFor(dir), { has }).checks().map(({ ok, label }) => ({ ok, label })), [{ ok: true, label: "cloudflared binary on PATH" }]);
+  assert.equal(createCloudflaredIngress(cfgFor(dir), { has: () => false }).checks()[0].ok, false);
+});
+
+test("checks(): a named tunnel needs both tunnel + hostname, same rule up() enforces", () => {
+  const dir = tmp();
+  const has = () => true;
+  const half = createCloudflaredIngress(cfgFor(dir, { tunnel: "agenthook" }), { has }).checks();
   assert.equal(half[1].ok, false);
   assert.match(String(half[1].note), /hostname/);
-  assert.ok(ingressChecks({ type: "cloudflared", tunnel: "agenthook", hostname: "hook.example.com" }, has).every((c) => c.ok));
-  assert.equal(ingressChecks({ type: "manual" }, has)[0].ok, false);
-  assert.equal(ingressChecks({ type: "ngrok" }, has)[0].label, "ngrok binary on PATH");
+  assert.ok(createCloudflaredIngress(cfgFor(dir, { tunnel: "agenthook", hostname: "hook.example.com" }), { has }).checks().every((c) => c.ok));
 });
 
 test("onExit: a post-connect crash fires the listener once with a reason; down() does not", async () => {
