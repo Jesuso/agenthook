@@ -42,6 +42,7 @@ import { githubRunCredentials, originUrl } from "../github/run-token.js";
 import { parseGithubRemote } from "../github/remote.js";
 import { trackerCaps } from "../trackers/index.js";
 import { DEFAULT_BRANCH_PREFIX, HOST_GIT_TIMEOUT_MS, gitArgv } from "../worktree.js";
+import { FORGE_PATH, refFromBranch, fenceLog, mergeStepCandidates } from "./common.js";
 
 const pexecFile = promisify(execFile);
 
@@ -61,7 +62,6 @@ export function describeGitRunError(e, timeoutMs = HOST_GIT_TIMEOUT_MS) {
  * The token rides in the env (publishGitEnv), never in the argv these options apply to. */
 export const PUBLISH_GIT_RUN_OPTS = Object.freeze({ maxBuffer: 32 * 1024 * 1024, timeout: HOST_GIT_TIMEOUT_MS, killSignal: "SIGKILL" });
 
-export const FORGE_PATH = "/forge";
 const SECRET_KEY = "forge:github:webhookSecret";
 // Conclusions that count as red. `cancelled` (superseded push, human stop) does not.
 const RED = new Set(["failure", "timed_out"]);
@@ -70,14 +70,6 @@ const RED = new Set(["failure", "timed_out"]);
 const FAILING = new Set([...RED, "cancelled", "startup_failure", "action_required"]);
 const LOG_TAIL_LINES = 60;
 const LOG_TAIL_MAX = 6000;
-
-/** The task ref an agent branch belongs to (`<prefix>123` → `123`), or null for any
- * other branch. @param {string|null|undefined} branch @param {string} [prefix] @returns {string|null} */
-export function refFromBranch(branch, prefix = DEFAULT_BRANCH_PREFIX) {
-  if (typeof branch !== "string" || !branch.startsWith(prefix)) return null;
-  const ref = branch.slice(prefix.length);
-  return ref || null;
-}
 
 // GitHub's closing keywords, then `#<n>` or `<owner>/<repo>#<n>` (https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue).
 const CLOSES_RE = /\b(?:close|closes|closed|fix|fixes|fixed|resolve|resolves|resolved)(?::\s*|\s+)(?:([\w.-]+\/[\w.-]+))?#(\d+)\b/gi;
@@ -112,12 +104,6 @@ export function forgeOffer({ trackerType, trackerRepository, remoteUrl } = {}) {
   return parsed ? { defaultYes: true, repository: parsed } : { defaultYes: false, repository: null };
 }
 
-/** `manual` step ids in a pipeline — the only candidates for `completeOnMerge`.
- * @param {import('../types/pipeline.js').Step[]|undefined|null} pipeline @returns {string[]} */
-export function mergeStepCandidates(pipeline) {
-  return (pipeline || []).filter((s) => s && s.manual).map((s) => s.id);
-}
-
 /** The forge config block `init` writes: just enough to make the forge work. `auth` (the
  * tracker's GitHub App block, reused) replaces the token.
  * @param {{repository: string, tokenEnv?: string, auth?: import('../types/tracker.js').GithubAuthConfig}} opts
@@ -126,18 +112,6 @@ export function forgeBlock({ repository, tokenEnv, auth }) {
   if (auth) return { type: "github", repository, auth };
   return { type: "github", repository, token: `\${${tokenEnv}}` };
 }
-
-/** Wrap untrusted log text in a `~` fence longer than any `~` run inside it, so
- * nothing in the log can close the fence early. @param {string} text */
-export function fenceLog(text) {
-  const longest = Math.max(0, ...(text.match(/~+/g) || []).map((m) => m.length));
-  const f = "~".repeat(Math.max(3, longest + 1));
-  return `${f}\n${text.replace(/\n$/, "")}\n${f}`;
-}
-
-/** Does this request path belong to the forge? Tolerates a trailing slash.
- * @param {string} pathname */
-export const isForgePath = (pathname) => pathname === FORGE_PATH || pathname === `${FORGE_PATH}/`;
 
 /** Receiver env vars an agent gets with this forge (#470): `gh` (the agent's PR client) reads GH_TOKEN, then GITHUB_TOKEN. */
 export const GITHUB_FORGE_AGENT_ENV = /** @type {string[]} */ (["GH_TOKEN", "GITHUB_TOKEN"]);

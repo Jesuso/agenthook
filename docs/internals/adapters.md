@@ -74,7 +74,14 @@ Each lives behind its own one-interface adapter. See `docs/agenthook-v2.md` for 
   see [dispatch.md](dispatch.md#the-executor-axis-srcdispatchexecutorjs-682-689).
 - `src/forges/*.js` + `index.js` — optional forge adapters (`github`, `gitlab`). Registry `FORGES` keyed by
   `cfg.forge.type`; no `forge` block → `createForge` returns null and nothing changes. Interface:
-  `describe`, `authenticate` (sync), `processEvents`, `registerWebhook`, `unregisterWebhooks`. The
+  `describe`, `authenticate` (sync), `processEvents`, `registerWebhook`, `unregisterWebhooks`.
+  Shared helpers (`FORGE_PATH`/`isForgePath`, `refFromBranch`, `fenceLog`, `mergeStepCandidates`)
+  live in `src/forges/common.js`, never inside one adapter — `github.js`/`gitlab.js`/`src/engine/http.js`
+  all import from there, so no adapter depends on another and the engine depends on neither.
+  `agenthook init` never branches on a forge's name either: the registry's `FORGE_INIT` map (keyed
+  like `FORGES`) carries each forge's `detect(remoteUrl)` (absent on the default, github, which any
+  undetected remote falls back to), `offer`, and `block`; `initForgeBlock`/`initForge`
+  (`src/commands/init.js`) just iterate it. The
   engine routes POST `/forge[/]` to the forge (else the tracker). `github` turns a merged PR on an
   `agent/<ref>` branch into a `{kind:'merge', ref, stepId:<completeOnMerge step|"">, dedupKey:'merged:<n>', boardCloses?}`
   job — the **bridge** for boards that can't hear merges. `boardCloses: true` (pure `prClosesIssue`: merged

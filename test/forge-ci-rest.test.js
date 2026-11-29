@@ -3,7 +3,7 @@ import "./_setup.js"; // first: isolate AGENTHOOK_HOME even for single-file `nod
 // fenceLog, and the enableAutoMerge/disableAutoMerge GraphQL dance.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fenceLog } from "../src/forges/github.js";
+import { fenceLog } from "../src/forges/common.js";
 import { forge, stubFetch } from "./_forge-helpers.js";
 
 const prJson = (over = {}) => ({ number: 77, state: "open", head: { ref: "agent/123", sha: "abc1234def", repo: { full_name: "o/r" } }, ...over });

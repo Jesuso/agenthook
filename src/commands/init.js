@@ -11,9 +11,8 @@ import { execFileSync } from "node:child_process";
 import { runWizard } from "../wizard.js";
 import { TRACKERS, createAdapter, trackerCaps } from "../trackers/index.js";
 import { INGRESS } from "../ingress/index.js";
-import { FORGES } from "../forges/index.js";
-import { forgeOffer, mergeStepCandidates, forgeBlock } from "../forges/github.js";
-import { parseGitlabRemote, forgeOffer as gitlabForgeOffer, forgeBlock as gitlabForgeBlock } from "../forges/gitlab.js";
+import { FORGES, FORGE_INIT } from "../forges/index.js";
+import { mergeStepCandidates } from "../forges/common.js";
 import { installAh } from "./alias.js";
 import { start } from "./start.js";
 import { claimedPorts, formatSkipped, pickPort, portInUse } from "../port.js";
@@ -75,21 +74,27 @@ export function githubAppAuthBlock({ appId, installationId, privateKey }) {
   return /^[A-Z][A-Z0-9_]*$/.test(key) ? { type: "app", appId, installationId, privateKey: `\${${key}}` } : { type: "app", appId, installationId, privateKeyPath: key };
 }
 
-/** Which forge `init` offers, by the origin remote: a GitLab remote → the gitlab forge;
- * anything else → the github forge, exactly as before. Pure.
+/** Which forge `init` offers, by the origin remote: the first non-default forge whose
+ * `detect` matches it, else the registry's default forge (github). Pure.
  * @param {{remoteUrl?: string, trackerType?: string, trackerRepository?: string}} opts
- * @returns {{key: "github"|"gitlab", offer: Record<string, any>}} */
-export function initForge({ remoteUrl, trackerType, trackerRepository } = {}) {
-  if (parseGitlabRemote(remoteUrl)) return { key: "gitlab", offer: gitlabForgeOffer({ remoteUrl }) };
-  return { key: "github", offer: forgeOffer({ trackerType, trackerRepository, remoteUrl }) };
+ * @returns {{key: string, offer: Record<string, any>}} */
+export function initForge(opts = {}) {
+  let defaultKey = "";
+  for (const [key, init] of Object.entries(FORGE_INIT)) {
+    if (init.isDefault) {
+      defaultKey = key;
+      continue;
+    }
+    if (init.detect?.(opts.remoteUrl)) return { key, offer: init.offer(opts) };
+  }
+  return { key: defaultKey, offer: FORGE_INIT[defaultKey].offer(opts) };
 }
 
 /** The forge config block `init` writes from that forge's wizard answers. Pure.
  * @param {string} key @param {Record<string, any>} ans
  * @returns {import('../types/forge.js').ForgeConfig} */
 export function initForgeBlock(key, ans) {
-  if (key === "gitlab") return gitlabForgeBlock({ project: ans.project, baseUrl: ans.baseUrl, tokenEnv: ans.tokenEnv });
-  return forgeBlock({ repository: ans.repository, tokenEnv: ans.tokenEnv, auth: ans._appAuth });
+  return FORGE_INIT[key].block(ans);
 }
 
 /** Turn collected answers into a config block: `<x>Env` answers become "${VAL}" refs.
