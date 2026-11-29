@@ -204,21 +204,17 @@ test("commentsOnly stops a false regex start at its own line, not at a later com
 });
 
 test("commentsOnly keeps a comment after a JSX self-closing tag", () => {
-  const snippet = [
-    'const el = <A b={c} />;',
-    "// src/does-not-exist.js",
-  ].join("\n");
+  // Same line on purpose: a false regex start ends at the newline anyway, so only a same-line
+  // comment proves `}` is not treated as a regex context.
+  const snippet = "const el = <A b={c} />; // src/does-not-exist.js";
   const scanned = commentsOnly(snippet);
-  assert.deepEqual(findPaths(scanned), [{ line: 2, path: "src/does-not-exist.js" }]);
+  assert.deepEqual(findPaths(scanned), [{ line: 1, path: "src/does-not-exist.js" }]);
 });
 
 test("commentsOnly keeps a comment after a nested template literal", () => {
-  const snippet = [
-    "const cmd = `x ${f(`${d}/v.json`)}`;",
-    "// src/does-not-exist.js",
-  ].join("\n");
+  const snippet = "const cmd = `x ${f(`${d}/v.json`)}`; // src/does-not-exist.js";
   const scanned = commentsOnly(snippet);
-  assert.deepEqual(findPaths(scanned), [{ line: 2, path: "src/does-not-exist.js" }]);
+  assert.deepEqual(findPaths(scanned), [{ line: 1, path: "src/does-not-exist.js" }]);
 });
 
 test("no dead file-path references in comments/docs", () => {
