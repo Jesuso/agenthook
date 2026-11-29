@@ -2,7 +2,9 @@ import "./_setup.js"; // first: isolate AGENTHOOK_HOME even for single-file `nod
 // A sandboxed run's allowlist (src/sandbox/egress.js) and the adapters' egress hosts. Pure.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { egressRules, egressPolicy, urlRule, originRule, REGISTRY_PRESETS, needsEgressProxy } from "../src/sandbox/egress.js";
+import { egressRules, egressPolicy, REGISTRY_PRESETS, needsEgressProxy } from "../src/sandbox/egress.js";
+import { urlRule, originRule } from "../src/sandbox/host-rule.js";
+import { readFileSync } from "node:fs";
 import { claudeEgressHosts, claude } from "../src/agents/claude.js";
 import { TRACKERS } from "../src/trackers/index.js";
 import { FORGES } from "../src/forges/index.js";
@@ -92,4 +94,9 @@ test("urlRule / originRule / needsEgressProxy", () => {
   assert.equal(needsEgressProxy(/** @type {any} */ ({ sandbox: { type: "docker", egress: { mode: "open" } }, pipeline: [{ id: "c", egress: { mode: "allowlist" } }] })), true);
   assert.equal(needsEgressProxy(/** @type {any} */ ({ sandbox: { type: "docker" }, pipeline: [{ id: "c", sandbox: false }] })), false);
   assert.equal(needsEgressProxy(/** @type {any} */ ({ pipeline })), false);
+});
+
+test("host-rule.js stays import-free so adapters can use it without pulling in the egress policy module", () => {
+  const src = readFileSync(new URL("../src/sandbox/host-rule.js", import.meta.url), "utf8");
+  assert.ok(!/^import /m.test(src), "host-rule.js must not have any import statement");
 });

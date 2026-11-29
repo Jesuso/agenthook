@@ -31,7 +31,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import { FORGE_PATH, refFromBranch, fenceLog } from "./common.js";
 import { DEFAULT_BRANCH_PREFIX } from "../worktree.js";
-import { urlRule } from "../sandbox/egress.js";
+import { urlRule } from "../sandbox/host-rule.js";
 
 const SECRET_KEY = "forge:gitlab:webhookSecret";
 export const DEFAULT_BASE_URL = "https://gitlab.com";
