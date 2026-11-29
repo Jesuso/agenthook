@@ -95,12 +95,16 @@ describe("buildHome", () => {
   it("keeps an old died profile active when something still needs a human", () => {
     const home = buildHome(
       {
-        profiles: [profile("crashed", { up: false, pid: 999, died: true, lastSeenAt: new Date(NOW - 30 * 24 * 60 * 60 * 1000).toISOString() })],
-        tickets: [ticket("crashed", "1", "held")],
+        profiles: [
+          profile("up"),
+          profile("crashed", { up: false, pid: 999, died: true, lastSeenAt: new Date(NOW - 30 * 24 * 60 * 60 * 1000).toISOString() }),
+        ],
+        tickets: [ticket("crashed", "1", "held"), ticket("up", "2", "held")],
       },
       NOW,
     );
-    expect(home.active.map((c) => c.profile.name)).toEqual(["crashed"]);
+    expect(home.active.map((c) => c.profile.name)).toEqual(["crashed", "up"]);
+    expect(home.active[0]).toMatchObject({ died: true });
     expect(home.inactive).toEqual([]);
   });
 
