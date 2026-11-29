@@ -1,5 +1,4 @@
-// Doctor checks for GitHub App auth and per-run GitHub App tokens. Split out of
-// src/commands/doctor.js (#907) — a pure move, no check changed.
+// Doctor checks for GitHub App auth and per-run GitHub App tokens.
 import crypto from "node:crypto";
 import { agentFor } from "../agents/index.js";
 import { isAppAuth, normalizePem, createGithubAuth, mintInstallationToken } from "../github/auth.js";

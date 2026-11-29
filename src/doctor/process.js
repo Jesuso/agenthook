@@ -1,6 +1,5 @@
 // Doctor checks for the receiver's own process state: the listening port, the pidfile,
-// and the control socket. Split out of src/commands/doctor.js (#907) — a pure move, no
-// check changed.
+// and the control socket.
 import fs from "node:fs";
 import net from "node:net";
 import { ensurePrivateDir } from "../config/locations.js";

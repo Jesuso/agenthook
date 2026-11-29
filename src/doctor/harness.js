@@ -1,6 +1,5 @@
 // Doctor checks for harness/agent binaries, remote harnesses, and LAN/OpenCode baseURL
-// lints. See also harness-slots.js (slots, reserve, hermes, per-step agent lints). Split
-// out of src/commands/doctor.js (#907) — a pure move, no check changed.
+// lints. See also harness-slots.js (slots, reserve, hermes, per-step agent lints).
 import fs from "node:fs";
 import net from "node:net";
 import { agentFor } from "../agents/index.js";

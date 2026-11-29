@@ -1,5 +1,4 @@
-// Doctor checks for the sandbox preflight and egress allowlist lints. Split out of
-// src/commands/doctor.js (#907) — a pure move, no check changed.
+// Doctor checks for the sandbox preflight and egress allowlist lints.
 import path from "node:path";
 import { onPath } from "../exec.js";
 import { agentFor } from "../agents/index.js";

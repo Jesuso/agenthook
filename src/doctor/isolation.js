@@ -1,5 +1,5 @@
 // Doctor checks for the isolation report, agent env/policy lints, and git/credential helpers
-// they share. Split out of src/commands/doctor.js (#907) — a pure move, no check changed.
+// they share.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";

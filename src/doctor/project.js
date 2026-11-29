@@ -1,6 +1,5 @@
 // Doctor checks for the pipeline/multi-repo project shape: unfilled bindings, repo/forge
-// routing, instructions, worktrees, skills, and the UI bundle. Split out of
-// src/commands/doctor.js (#907) — a pure move, no check changed.
+// routing, instructions, worktrees, skills, and the UI bundle.
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";

@@ -1,6 +1,5 @@
 // doctor's runner: runChecks assembles every check (delegating to the per-domain modules
-// in src/doctor/), plus --fix and the report printer. Split out of
-// src/commands/doctor.js (#907) — a pure move, no check changed.
+// in src/doctor/), plus --fix and the report printer.
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";

@@ -1,5 +1,5 @@
 // Doctor checks for harness slot/reserve capacity, per-step agent lints, and hermes's isolated-
-// home credentials. Split out of src/commands/doctor.js (#907) — a pure move, no check changed.
+// home credentials.
 import path from "node:path";
 import { agentFor } from "../agents/index.js";
 import { hermesProviderInfo } from "../agents/hermes-home.js";
