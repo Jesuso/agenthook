@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { claudeProjectDir, mangle, sandboxClaudeProjectDir } from "../paths.js";
 import { quotaFromRateLimitEvent } from "../shared/quota.js";
-import { urlRule } from "../sandbox/egress.js";
+import { urlRule } from "../sandbox/host-rule.js";
 
 /** Reasoning-effort levels `claude -p --effort` accepts. An out-of-set value is
  * dropped (warn + omit the flag) so a typo falls back to the CLI default, never crashes. */

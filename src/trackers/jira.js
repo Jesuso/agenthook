@@ -29,7 +29,7 @@
 import crypto from "node:crypto";
 import { startsWithTrigger, resumeJob } from "../pipeline.js";
 import { checkOwner, MoveRefusedError } from "./owner.js";
-import { urlRule } from "../sandbox/egress.js";
+import { urlRule } from "../sandbox/host-rule.js";
 
 // Epics (ADR 0005): Jira has them natively. An issue IS an epic when its issue type sits at
 // hierarchy level 1 (Jira's own "Epic" level; `tracker.epicType` pins a type by name instead);
