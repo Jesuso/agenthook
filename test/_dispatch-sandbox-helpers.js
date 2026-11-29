@@ -129,7 +129,11 @@ export function sandboxHarness(steps, { inner, forge = null, sandbox = { type: "
       console.log = l;
     }
   };
-  const calls = () => (fs.existsSync(log) ? fs.readFileSync(log, "utf8").trim().split("\n").map((l) => JSON.parse(l)) : []);
+  // Each record is written with one appendFileSync call ending in "\n", so a complete read
+  // always ends with "\n" and the last split() element is "". If the fake runtime is still
+  // mid-write, that last element is a half-written line instead — drop it either way: it's
+  // either the harmless empty tail or an incomplete record that would blow up JSON.parse.
+  const calls = () => (fs.existsSync(log) ? fs.readFileSync(log, "utf8").split("\n").slice(0, -1).filter(Boolean).map((l) => JSON.parse(l)) : []);
   const innerOut = () => (fs.existsSync(out) ? Object.fromEntries(fs.readFileSync(out, "utf8").trim().split("\n").map((l) => /** @type {[string, string]} */ (l.split(/=(.*)/s).slice(0, 2)))) : null);
   return { root, repo, state, cfg, run, go, store, advanced, calls, innerOut, restore, events };
 }
