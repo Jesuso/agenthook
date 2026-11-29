@@ -68,8 +68,8 @@
 
 **The `src/shared/` rule.** Anything the browser bundle imports at runtime lives in `src/shared/`
 (currently `config-schema.js`, `identity.js`, `quota.js`, `pricing.js`, `energy.js`,
-`sinks-config.js`, `repos-config.js`, `digest-config.js`, `contract.js`, `sensitive.js`). Those
-modules import only each other, or `src/agents/names.js` / `src/sandbox/names.js` (also
+`sinks-config.js`, `repos-config.js`, `digest-config.js`, `contract.js`, `sensitive.js`,
+`agent-names.js`). Those modules import only each other, or `src/sandbox/names.js` (also
 import-free), and never a `node:` built-in or a bare package — a server-side change can't
 accidentally pull Node code into the panel bundle. `test/shared-boundary.test.js` enforces both
 sides: every `src/shared/*.js` import stays inside that allowlist, and no `ui/src/` file imports

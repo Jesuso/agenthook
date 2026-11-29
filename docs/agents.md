@@ -366,7 +366,7 @@ An agent adapter is one module in `src/agents/` implementing `AgentAdapter` (`sr
 `src/agents/claude.js` documents the interface in full. Then:
 
 1. Register it in `AGENTS` (`src/agents/index.js`), and add its name to `AGENT_NAMES` and its
-   default binary to `AGENT_DEFAULT_BINS` (`src/agents/names.js`). Those two are import-free,
+   default binary to `AGENT_DEFAULT_BINS` (`src/shared/agent-names.js`). Those two are import-free,
    so config validation and the config schema can use them without the registry.
    `test/agent-adapters.test.js` checks that both match the registry.
 2. Add offline tests in the style of `test/agent-adapters.test.js`: argv, parser (split chunks,

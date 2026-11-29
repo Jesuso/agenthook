@@ -3,7 +3,7 @@
 // the event/persist callbacks stay in `createEngine`; reload reuses only these shapes.
 
 import { harnessesOf, quotaGroupOf } from "../dispatch/harness.js";
-import { DEFAULT_AGENT } from "../agents/names.js";
+import { DEFAULT_AGENT } from "../shared/agent-names.js";
 
 /**
  * The step caps, harness routing and per-harness slot caps/cooldowns the queue copies at

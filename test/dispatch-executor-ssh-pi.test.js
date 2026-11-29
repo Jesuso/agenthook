@@ -14,7 +14,7 @@ import { withFakeSsh, spawnCtx } from "./_ssh-helpers.js";
 import { createSshExecutor, shQuote } from "../src/dispatch/executor-ssh.js";
 import { pi, buildPiArgs } from "../src/agents/pi.js";
 import { validateRawConfig } from "../src/config/validate/index.js";
-import { REMOTE_AGENTS } from "../src/agents/names.js";
+import { REMOTE_AGENTS } from "../src/shared/agent-names.js";
 import { remoteHarnessChecks } from "../src/commands/doctor.js";
 
 // --- config: pi is accepted on a remote harness; the refusal lists REMOTE_AGENTS ---

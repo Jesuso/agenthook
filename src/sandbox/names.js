@@ -1,6 +1,6 @@
 // The sandbox backend names, import-free on purpose: src/config/validate/ validates `sandbox.type`
 // against them and must not pull the Node-side registry (src/sandbox/index.js). A test holds
-// the two equal (like src/agents/names.js).
+// the two equal (like src/shared/agent-names.js).
 
 /** Every registered sandbox backend. */
 export const SANDBOX_NAMES = /** @type {const} */ (["docker", "podman"]);
