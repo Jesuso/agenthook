@@ -1,10 +1,10 @@
 import "./_setup.js"; // first: isolate AGENTHOOK_HOME even for single-file `node --test` runs
-// Doctor's remote-harness TRUST lints (src/commands/doctor.js, #829): pure, no ssh probes, no
+// Doctor's remote-harness TRUST lints (src/doctor/harness.js, #829): pure, no ssh probes, no
 // network — the worker executes ticket text with its own model credentials, and the fail-closed
 // assignee scope is the only gate on a public tracker.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { remoteTrustLints } from "../src/commands/doctor.js";
+import { remoteTrustLints } from "../src/doctor/harness.js";
 
 /** @param {object} [o] a full config-ish object with the lint's four fields */
 function cfg(o = {}) {

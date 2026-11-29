@@ -8,7 +8,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { agentBinChecks, harnessBinChecks, remoteHarnessChecks, harnessLanLints, opencodeConfigLints, opencodeEffortLints, harnessSlotLints, runChecks } from "../src/commands/doctor.js";
+import { agentBinChecks, harnessBinChecks, remoteHarnessChecks, harnessLanLints, opencodeConfigLints, opencodeEffortLints } from "../src/doctor/harness.js";
+import { harnessSlotLints } from "../src/doctor/harness-slots.js";
+import { runChecks } from "../src/doctor/run.js";
 import { cleanProfile, io } from "./_doctor-helpers.js";
 
 // --- named harnesses (#632) ---

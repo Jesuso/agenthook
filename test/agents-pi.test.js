@@ -15,7 +15,7 @@ const { buildPiArgs, resumePiArgs, createPiParser, buildPiUsageRecord, readPiCon
 const { opencodeContract } = await import("../src/agents/opencode.js");
 const { AGENTS } = await import("../src/agents/index.js");
 const { isAgentRun, sandboxHarness } = await import("./_dispatch-sandbox-helpers.js");
-const { runChecks } = await import("../src/commands/doctor.js");
+const { runChecks } = await import("../src/doctor/run.js");
 const { cleanProfile, io } = await import("./_doctor-helpers.js");
 
 const FIXTURE = fs.readFileSync(new URL("./fixtures/pi-run.jsonl", import.meta.url), "utf8");

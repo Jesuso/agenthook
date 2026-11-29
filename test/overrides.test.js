@@ -10,7 +10,7 @@ import { createOps } from "../src/ops.js";
 import { createQuotaPacer } from "../src/shared/quota.js";
 import { seedOverrides, overrideEntries, fileOverrideEntries } from "../src/overrides.js";
 import { digest } from "../src/commands/tick.js";
-import { harnessSlotLints } from "../src/commands/doctor.js";
+import { harnessSlotLints } from "../src/doctor/harness-slots.js";
 import { loadConfig } from "../src/config/load.js";
 import { registryDir } from "../src/config/locations.js";
 import { createEngine } from "../src/engine/index.js";
