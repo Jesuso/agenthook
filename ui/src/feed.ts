@@ -32,7 +32,7 @@ export function isHiddenFeedEvent(name: string): boolean {
   return HIDDEN_FEED_EVENTS.has(name);
 }
 
-/** Human text (in `lang`) + status tone for one events.jsonl line (src/dispatch.js / src/engine.js event names). */
+/** Human text (in `lang`) + status tone for one events.jsonl line (src/dispatch/ / src/engine/ event names). */
 export function formatFeedEvent(event: Record<string, any>, displayId: string | null, lang = "en"): { text: string; title?: string; tone: TicketStatus; ticket: boolean } {
   const tr = (key: MessageKey, vars?: Vars) => translate(lang, key, vars);
   const name = String(event.event ?? "");

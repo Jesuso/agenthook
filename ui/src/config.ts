@@ -172,7 +172,7 @@ const envShown = (v: unknown, lang: string) =>
     : v && typeof v === "object" && !Array.isArray(v)
       ? `{${Object.keys(v).join(", ")}}`
       : translate(lang, "configHelp.set");
-// Same rule as src/config.js literalSecrets: a non-empty string that is not exactly one `${VAR}` ref.
+// Same rule as src/config/validate/index.js literalSecrets: a non-empty string that is not exactly one `${VAR}` ref.
 const isLiteralSecret = (v: unknown) => typeof v === "string" && v !== "" && !/^\$\{[A-Z0-9_]+\}$/.test(v);
 
 /** The value at a concrete path like "sinks[1].botToken"; undefined when any step is missing. */

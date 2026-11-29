@@ -1,8 +1,8 @@
 import "./_setup.js"; // first: isolate AGENTHOOK_HOME even for single-file `node --test` runs
 // Remote harness phase 3 (#739, the remote-harness epic #681): an OpenCode agent on a remote
 // worker, through the SAME ssh executor claude already uses (src/dispatch/executor-ssh.js) plus
-// opencode's new `remote` hook (src/agents/opencode.js). test/dispatch-executor-ssh.test.js is
-// already ~87 KB, so this is a new file, sharing its fake-ssh fixture via test/_ssh-helpers.js.
+// opencode's new `remote` hook (src/agents/opencode.js), sharing its fake-ssh fixture via
+// test/_ssh-helpers.js.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

@@ -1,7 +1,7 @@
 // Tracker capabilities (#892, #897): static per-type metadata, available from config alone,
 // without building a live adapter. Import-free on purpose — src/config/validate/, src/heartbeat.js,
 // src/ui/server.js and src/forges/ read this instead of src/trackers/index.js, which pulls in
-// every adapter just to read these fields (like src/sandbox/names.js / src/agents/names.js). A
+// every adapter just to read these fields (like src/sandbox/names.js / src/shared/agent-names.js). A
 // test holds TRACKER_CAPS's keys equal to TRACKERS'.
 
 /** "owner/name" from a block's `repository`, else `owner` + `repo`.
