@@ -786,11 +786,21 @@ export function createGithubForge(cfg, store, /** @type {{publishGitTimeoutMs?: 
   };
 }
 
+/** This forge's sandbox git facts (#904): the one fixed host, the inference rule a
+ * profile with no `forge` block uses on a github.com origin, and `gh`'s own credential
+ * helper (reads GH_TOKEN/GITHUB_TOKEN from the run's env). */
+export const githubSandboxGit = /** @type {import('../types/forge.js').ForgeSandboxGit} */ ({
+  fixedHost: "github.com",
+  inferFromHost: (host) => (host === "github.com" ? { type: "github" } : undefined),
+  credentialHelper: "!gh auth git-credential",
+});
+
 /** @type {import('../types/forge.js').ForgeDescriptor} */
 export const githubForge = {
   create: createGithubForge,
   agentEnv: GITHUB_FORGE_AGENT_ENV,
   egressHosts: githubForgeEgressHosts,
+  sandboxGit: githubSandboxGit,
   init: {
     isDefault: true,
     offer: forgeOffer,

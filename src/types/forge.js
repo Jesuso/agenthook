@@ -109,6 +109,19 @@
  */
 
 /**
+ * A forge's git facts for a sandboxed run (#904): the host, credential helper and
+ * host-inference rule that `src/dispatch/sandbox.js` used to hardcode per forge name.
+ * @typedef {object} ForgeSandboxGit
+ * @property {string} [fixedHost]   the one git host of a forge that has only one (github: "github.com");
+ *                                  absent = the host comes from `forge.baseUrl`, else the origin
+ * @property {(host: string) => ForgeConfig|undefined} inferFromHost
+ *                                  the ForgeConfig to assume for an origin on `host` when the profile has
+ *                                  no `forge` block; undefined when the host is not this forge's
+ * @property {string} credentialHelper  the git `credential.https://<host>.helper` value that reads this
+ *                                  forge's token from the run's env
+ */
+
+/**
  * One forge's full registry entry (#898): the factory plus the static metadata doctor/
  * agent-env/init need without building a live forge. Exported by the adapter's own file
  * (e.g. `githubForge` in src/forges/github.js); src/forges/index.js only lists these in
@@ -117,6 +130,7 @@
  * @property {ForgeFactory} create
  * @property {string[]} agentEnv        receiver env vars this forge's agents get (src/agent-env.js)
  * @property {(fc: ForgeConfig) => string[]} egressHosts  a sandboxed run's allowlist for this forge's API
+ * @property {ForgeSandboxGit} sandboxGit  this forge's sandbox git facts (#904)
  * @property {ForgeInit} init
  */
 
