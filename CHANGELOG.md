@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+- Fix: Dashboard Home kept a died profile's full card, red border and "stopped unexpectedly" pill
+  at the top of the page forever, even weeks after the crash with nothing pending. A died profile
+  now keeps that full first-position card only while the death is recent (within 24h) or something
+  still needs a human; otherwise it moves to the Inactive strip, where its row still shows the
+  "stopped unexpectedly" pill (#913).
+
 ## [0.16.0] — 2026-11-27
 
 - Fix: the health breaker never woke the queue when a tripped harness's cooldown ended — only an
