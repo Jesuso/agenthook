@@ -7,7 +7,7 @@ import path from "node:path";
 import { registryDir } from "./config/locations.js";
 import { isFreshStateDir, readMarker } from "./profile.js";
 import { reposOf } from "./repos.js";
-import { trackerCaps } from "./trackers/index.js";
+import { trackerCaps } from "./trackers/caps.js";
 
 /** @param {number} pid */
 export function isAlive(pid) {

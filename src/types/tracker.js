@@ -179,6 +179,11 @@
  * @property {(tc: ProviderConfig) => string|null} repository  the GitHub "owner/repo" this
  *   tracker's board names (its `repository`, else `owner`+`repo`), for trackers backed by a
  *   GitHub repo; null for every other tracker (and when the fields are unset)
+ * @property {(tc: ProviderConfig) => string|null} authoritativeRepository  the GitHub "owner/repo"
+ *   this tracker's items AUTHORITATIVELY live in (github: `repository`, else `owner`+`repo`);
+ *   null for every other tracker, INCLUDING github-projects — its `repository` is only a
+ *   best-effort hint (a Projects v2 board can span several repos), never a guarantee an item
+ *   lives in it
  * @property {boolean} needsToken  false only for the local board (no API credentials at all)
  * @property {boolean} githubAuth  true for trackers that can authenticate as a GitHub App
  *   (`tracker.auth`) and get per-run GitHub App tokens (#474)

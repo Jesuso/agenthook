@@ -40,7 +40,7 @@ import { verifyHubSignature } from "../hmac.js";
 import { createGithubAuth, githubFetch } from "../github/auth.js";
 import { githubRunCredentials, originUrl } from "../github/run-token.js";
 import { parseGithubRemote } from "../github/remote.js";
-import { trackerCaps } from "../trackers/index.js";
+import { trackerCaps } from "../trackers/caps.js";
 import { DEFAULT_BRANCH_PREFIX, HOST_GIT_TIMEOUT_MS, gitArgv } from "../worktree.js";
 import { FORGE_PATH, refFromBranch, fenceLog, mergeStepCandidates } from "./common.js";
 
@@ -91,15 +91,16 @@ export function prClosesIssue({ body, baseRef, defaultBranch }, ref, repository)
 }
 
 /** What `init` should offer for the forge question: default yes when the tracker
- * is already `github` (reuse its repo) or the repo's remote is github.com (parse
- * it); default no (and no repository) otherwise. Kept as an explicit "github" check
- * (#892) rather than `trackerCaps().githubAuth` — a `github-projects` board also has
- * `githubAuth: true`, but its `repository` is only a hint it may span several repos,
- * never a guarantee the forge should default to reusing it.
+ * AUTHORITATIVELY owns a GitHub repo (reuse it) or the repo's remote is github.com
+ * (parse it); default no (and no repository) otherwise. `authoritativeRepository`
+ * (#897) is true only for `github` — a `github-projects` board's `repository` is
+ * only a hint it may span several repos, never a guarantee the forge should default
+ * to reusing it.
  * @param {{trackerType?: string, trackerRepository?: string, remoteUrl?: string}} opts
  * @returns {{defaultYes: boolean, repository: string|null}} */
 export function forgeOffer({ trackerType, trackerRepository, remoteUrl } = {}) {
-  if (trackerType === "github" && trackerRepository) return { defaultYes: true, repository: trackerRepository };
+  const authoritative = trackerCaps(trackerType ?? "").authoritativeRepository({ type: trackerType ?? "", repository: trackerRepository });
+  if (authoritative) return { defaultYes: true, repository: authoritative };
   const parsed = parseGithubRemote(remoteUrl);
   return parsed ? { defaultYes: true, repository: parsed } : { defaultYes: false, repository: null };
 }
@@ -119,10 +120,12 @@ export const GITHUB_FORGE_AGENT_ENV = /** @type {string[]} */ (["GH_TOKEN", "GIT
 export const githubForgeEgressHosts = () => ["github.com", "api.github.com", "uploads.github.com", "*.githubusercontent.com"];
 
 /** The issue repo to fall back to for run-token scoping (#474) when the task URL itself isn't a
- * GitHub issue/PR URL: the tracker's literal `repository` field only — never
- * `trackerCaps().repository`'s owner/repo fallback, which a `github-projects` board also gets but
- * whose `repository` is only a hint it may not even live in; scoping a token to an inferred repo
- * the issue may not be in would widen the run's access beyond what the issue needs (#892).
+ * GitHub issue/PR URL: the tracker's literal `repository` field only — never the owner/repo
+ * fallback `trackerCaps().repository` / `trackerCaps().authoritativeRepository` (#897) both add;
+ * scoping a token to an inferred repo the issue may not be in would widen the run's access beyond
+ * what the issue needs (#892). Security-sensitive: must keep returning byte-identical output to
+ * before #897 (existing test/forge-webhook.test.js cases pin it), so it is NOT routed through
+ * either capability — only `githubAuth` (a plain boolean, unaffected by #897) is read from caps.
  * @param {string} provider @param {{repository?: string}|undefined} tracker @returns {string|null} */
 export function issueRepoForRunToken(provider, tracker) {
   return trackerCaps(provider).githubAuth ? (tracker?.repository ?? null) : null;
@@ -135,12 +138,11 @@ export function createGithubForge(cfg, store, /** @type {{publishGitTimeoutMs?: 
   const auth = createGithubAuth(fc); // a token, or a GitHub App's installation token
   const [owner, repo] = fc.repository ? String(fc.repository).split("/") : [fc.owner, fc.repo];
   // A github tracker on this same repo closes the issue itself when the PR says `Closes #<ref>`
-  // (#588): the merge job then carries `boardCloses` and dispatch doesn't bridge it. Kept as an
-  // explicit "github" check (#892) rather than trackerCaps().repository — a github-projects
-  // board can span several repos, so its `repository` is only a hint (used for run-token
-  // scoping below), never a guarantee this issue lives in the forge's repo.
-  const tc = cfg.tracker;
-  const issueRepo = cfg.provider === "github" ? (tc?.repository ?? (tc?.owner && tc?.repo ? `${tc.owner}/${tc.repo}` : null)) : null;
+  // (#588): the merge job then carries `boardCloses` and dispatch doesn't bridge it. Uses
+  // `authoritativeRepository` (#897), true only for `github` — a github-projects board can span
+  // several repos, so its `repository` is only a hint (used for run-token scoping below), never
+  // a guarantee this issue lives in the forge's repo.
+  const issueRepo = trackerCaps(cfg.provider).authoritativeRepository(cfg.tracker);
   const sameRepoTracker = !!issueRepo && String(issueRepo).toLowerCase() === `${owner}/${repo}`.toLowerCase();
   /** @param {any} p a PR object (webhook or list response) @param {string} ref @param {string} [fallbackDefault] */
   const boardCloses = (p, ref, fallbackDefault) =>

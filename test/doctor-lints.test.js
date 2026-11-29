@@ -99,12 +99,12 @@ test("repoLints: a single-repo cfg produces no repo lints", () => {
 });
 
 test("forgeLints: github tracker with no forge block → one warning", () => {
-  const lints = forgeLints(/** @type {any} */ ({ provider: "github", forge: undefined }));
+  const lints = forgeLints(/** @type {any} */ ({ provider: "github", providerConfig: { repository: "o/r" }, forge: undefined }));
   assert.deepEqual(labels(lints), ["warn:forge configured"]);
 });
 
 test("forgeLints: github tracker with a forge block → none", () => {
-  assert.deepEqual(forgeLints(/** @type {any} */ ({ provider: "github", forge: { type: "github" } })), []);
+  assert.deepEqual(forgeLints(/** @type {any} */ ({ provider: "github", providerConfig: { repository: "o/r" }, forge: { type: "github" } })), []);
 });
 
 test("forgeLints: non-github tracker with no forge → none", () => {

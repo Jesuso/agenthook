@@ -55,7 +55,7 @@ import { archiveRoot, archiveStateDir } from "../archive.js";
 import { registryDir } from "../config/locations.js";
 import { TICKET_BODY_MAX } from "../ops.js";
 import { normalizeBlockedBy } from "../trackers/local.js";
-import { trackerCaps } from "../trackers/index.js";
+import { trackerCaps } from "../trackers/caps.js";
 import { readProfile } from "../heartbeat.js";
 import { readMarker, tildify } from "../profile.js";
 import { readConfigFile, writeConfigFile } from "./config.js";
