@@ -29,7 +29,7 @@
 //   - Token: `api` scope, Maintainer role on the project (hooks need Maintainer).
 import crypto from "node:crypto";
 import fs from "node:fs";
-import { FORGE_PATH, refFromBranch, fenceLog } from "./github.js";
+import { FORGE_PATH, refFromBranch, fenceLog } from "./common.js";
 import { DEFAULT_BRANCH_PREFIX } from "../worktree.js";
 import { urlRule } from "../sandbox/egress.js";
 
