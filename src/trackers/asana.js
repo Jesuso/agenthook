@@ -771,3 +771,6 @@ export function createAsanaAdapter(cfg, store) {
         : null,
   };
 }
+
+/** @type {import('../types/tracker.js').TrackerDescriptor} */
+export const asanaTracker = { create: createAsanaAdapter, agentEnv: ASANA_AGENT_ENV, egressHosts: asanaEgressHosts };

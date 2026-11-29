@@ -12,7 +12,7 @@ import { runWizard } from "../wizard.js";
 import { TRACKERS, createAdapter } from "../trackers/index.js";
 import { trackerCaps } from "../trackers/caps.js";
 import { INGRESS } from "../ingress/index.js";
-import { FORGES, FORGE_INIT } from "../forges/index.js";
+import { FORGES } from "../forges/index.js";
 import { mergeStepCandidates } from "../forges/common.js";
 import { installAh } from "./alias.js";
 import { start } from "./start.js";
@@ -81,21 +81,21 @@ export function githubAppAuthBlock({ appId, installationId, privateKey }) {
  * @returns {{key: string, offer: Record<string, any>}} */
 export function initForge(opts = {}) {
   let defaultKey = "";
-  for (const [key, init] of Object.entries(FORGE_INIT)) {
-    if (init.isDefault) {
+  for (const [key, descriptor] of Object.entries(FORGES)) {
+    if (descriptor.init.isDefault) {
       defaultKey = key;
       continue;
     }
-    if (init.detect?.(opts.remoteUrl)) return { key, offer: init.offer(opts) };
+    if (descriptor.init.detect?.(opts.remoteUrl)) return { key, offer: descriptor.init.offer(opts) };
   }
-  return { key: defaultKey, offer: FORGE_INIT[defaultKey].offer(opts) };
+  return { key: defaultKey, offer: FORGES[defaultKey].init.offer(opts) };
 }
 
 /** The forge config block `init` writes from that forge's wizard answers. Pure.
  * @param {string} key @param {Record<string, any>} ans
  * @returns {import('../types/forge.js').ForgeConfig} */
 export function initForgeBlock(key, ans) {
-  return FORGE_INIT[key].block(ans);
+  return FORGES[key].init.block(ans);
 }
 
 /** Turn collected answers into a config block: `<x>Env` answers become "${VAL}" refs.
@@ -574,7 +574,7 @@ export async function init(args, opts) {
   }
   const picked = initForge({ remoteUrl, trackerType: trackerAns.type, trackerRepository: trackerAns.repository });
   const forgeKey = picked.key;
-  const forge = FORGES[forgeKey](/** @type {any} */ ({ forge: { type: forgeKey } }), stubStore);
+  const forge = FORGES[forgeKey].create(/** @type {any} */ ({ forge: { type: forgeKey } }), stubStore);
   /** @type {Record<string, any>} */
   let forgeAns = {};
   if (typeof forge.wizardSteps !== "function") {

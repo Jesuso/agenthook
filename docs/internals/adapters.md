@@ -9,8 +9,12 @@ Each lives behind its own one-interface adapter. See `docs/agenthook-v2.md` for 
 ## Key files
 
 - `src/trackers/*.js` + `index.js` — tracker adapters. `asana.js`'s header is the **reference
-  doc-comment for the adapter interface**; read it before adding one. Register in `index.js`'s
-  `TRACKERS` (keyed by `cfg.tracker.type`). Interface: `describe`, `authenticate`, `processEvents`,
+  doc-comment for the adapter interface**; read it before adding one. Adding one is one file plus
+  one registry line: each adapter file exports a single `TrackerDescriptor` (#898) —
+  `{create, agentEnv, egressHosts}` — and `index.js`'s `TRACKERS` (keyed by `cfg.tracker.type`)
+  just lists them; doctor/init/dispatch read `TRACKERS[type].agentEnv` / `.egressHosts(...)`
+  directly instead of a parallel per-fact map, so a forgotten field fails `npm run typecheck`
+  rather than failing silently. Interface: `describe`, `authenticate`, `processEvents`,
   `fetchTask`, `advance`, `listResting`, `registerWebhook`, `unregisterWebhooks`, `forgeCatchup`,
   optional `wizardSteps` (powers `init` live discovery), optional `listQueued(stepId)` (refs in the
   step's queue stage, board order, filtered like `listResting` — not `store.listQueued`, which is
@@ -64,24 +68,27 @@ Each lives behind its own one-interface adapter. See `docs/agenthook-v2.md` for 
   `denied.jsonl` as `notes` + `extra.egressDenied`; `reap()` also removes labelled networks.
   `egress.js` `egressRules` builds the rule list from what dispatch hands it — the agent's
   `egressHosts(env)`, the tracker meta's and forge `describe()`'s `egressHosts`, the origin —
-  so `src/sandbox/` names no tracker, forge or agent (`TRACKER_EGRESS_HOSTS` /
-  `FORGE_EGRESS_HOSTS` give doctor the same lists without building an adapter).
+  so `src/sandbox/` names no tracker, forge or agent (`TRACKERS[type].egressHosts` /
+  `FORGES[type].egressHosts` give doctor the same lists without building an adapter).
   The sandbox itself is never named directly outside `src/sandbox/` and `src/dispatch/executor.js`
   any more (#682): `createExecutors({cfg, sandbox, spawnPaths})` wraps `wrap()`/`reap()` into an
   `Executor` (`host`/`sandbox`, plus one `ssh` executor per harness with a `remote` block, #689 —
   experimental), and `executorFor(cfg, step, harnessName, executors)` — the harness's `ssh`
   executor when it has one, else exactly `isSandboxed(cfg, step)` as before — picks it per run;
   see [dispatch.md](dispatch.md#the-executor-axis-srcdispatchexecutorjs-682-689).
-- `src/forges/*.js` + `index.js` — optional forge adapters (`github`, `gitlab`). Registry `FORGES` keyed by
-  `cfg.forge.type`; no `forge` block → `createForge` returns null and nothing changes. Interface:
-  `describe`, `authenticate` (sync), `processEvents`, `registerWebhook`, `unregisterWebhooks`.
-  Shared helpers (`FORGE_PATH`/`isForgePath`, `refFromBranch`, `fenceLog`, `mergeStepCandidates`)
-  live in `src/forges/common.js`, never inside one adapter — `github.js`/`gitlab.js`/`src/engine/http.js`
-  all import from there, so no adapter depends on another and the engine depends on neither.
-  `agenthook init` never branches on a forge's name either: the registry's `FORGE_INIT` map (keyed
-  like `FORGES`) carries each forge's `detect(remoteUrl)` (absent on the default, github, which any
-  undetected remote falls back to), `offer`, and `block`; `initForgeBlock`/`initForge`
-  (`src/commands/init.js`) just iterate it. The
+- `src/forges/*.js` + `index.js` — optional forge adapters (`github`, `gitlab`). Each adapter file
+  exports a single `ForgeDescriptor` (#898) — `{create, agentEnv, egressHosts, init}` — and
+  `index.js`'s `FORGES` registry (keyed by `cfg.forge.type`) just lists them; adding a forge is one
+  file plus one registry line. No `forge` block → `createForge` returns null and nothing changes.
+  Interface: `describe`, `authenticate` (sync), `processEvents`, `registerWebhook`,
+  `unregisterWebhooks`. Shared helpers (`FORGE_PATH`/`isForgePath`, `refFromBranch`, `fenceLog`,
+  `mergeStepCandidates`) live in `src/forges/common.js`, never inside one adapter —
+  `github.js`/`gitlab.js`/`src/engine/http.js` all import from there, so no adapter depends on
+  another and the engine depends on neither.
+  `agenthook init` never branches on a forge's name either: each descriptor's `init` field carries
+  that forge's `detect(remoteUrl)` (absent on the default, github, which any undetected remote
+  falls back to), `offer`, and `block`; `initForgeBlock`/`initForge` (`src/commands/init.js`) just
+  iterate `FORGES`. The
   engine routes POST `/forge[/]` to the forge (else the tracker). `github` turns a merged PR on an
   `agent/<ref>` branch into a `{kind:'merge', ref, stepId:<completeOnMerge step|"">, dedupKey:'merged:<n>', boardCloses?}`
   job — the **bridge** for boards that can't hear merges. `boardCloses: true` (pure `prClosesIssue`: merged

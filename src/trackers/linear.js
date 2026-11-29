@@ -595,3 +595,6 @@ export function createLinearAdapter(cfg, store) {
         : null,
   };
 }
+
+/** @type {import('../types/tracker.js').TrackerDescriptor} */
+export const linearTracker = { create: createLinearAdapter, agentEnv: LINEAR_AGENT_ENV, egressHosts: linearEgressHosts };

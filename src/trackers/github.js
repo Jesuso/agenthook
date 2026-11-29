@@ -1077,3 +1077,6 @@ export function createGithubAdapter(cfg, store) {
         : null,
   };
 }
+
+/** @type {import('../types/tracker.js').TrackerDescriptor} */
+export const githubTracker = { create: createGithubAdapter, agentEnv: GITHUB_AGENT_ENV, egressHosts: githubEgressHosts };

@@ -785,3 +785,15 @@ export function createGithubForge(cfg, store, /** @type {{publishGitTimeoutMs?: 
     },
   };
 }
+
+/** @type {import('../types/forge.js').ForgeDescriptor} */
+export const githubForge = {
+  create: createGithubForge,
+  agentEnv: GITHUB_FORGE_AGENT_ENV,
+  egressHosts: githubForgeEgressHosts,
+  init: {
+    isDefault: true,
+    offer: forgeOffer,
+    block: (ans) => forgeBlock({ repository: /** @type {string} */ (ans.repository), tokenEnv: ans.tokenEnv, auth: ans._appAuth }),
+  },
+};

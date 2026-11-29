@@ -4,8 +4,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { egressRules, egressPolicy, urlRule, originRule, REGISTRY_PRESETS, needsEgressProxy } from "../src/sandbox/egress.js";
 import { claudeEgressHosts, claude } from "../src/agents/claude.js";
-import { TRACKER_EGRESS_HOSTS } from "../src/trackers/index.js";
-import { FORGE_EGRESS_HOSTS } from "../src/forges/index.js";
+import { TRACKERS } from "../src/trackers/index.js";
+import { FORGES } from "../src/forges/index.js";
 
 test("claude: api.anthropic.com, plus ANTHROPIC_BASE_URL's host:port, Bedrock and Vertex endpoints", () => {
   assert.equal(claude.egressHosts, claudeEgressHosts);
@@ -19,18 +19,18 @@ test("claude: api.anthropic.com, plus ANTHROPIC_BASE_URL's host:port, Bedrock an
 });
 
 test("tracker and forge hosts: jira's baseUrl host (with port), linear, github, gitlab's baseUrl", () => {
-  const jira = TRACKER_EGRESS_HOSTS.jira(/** @type {any} */ ({ baseUrl: "https://jira.acme.io:8443/" }));
+  const jira = TRACKERS.jira.egressHosts(/** @type {any} */ ({ baseUrl: "https://jira.acme.io:8443/" }));
   assert.deepEqual(jira, ["jira.acme.io:8443"]);
-  assert.deepEqual(TRACKER_EGRESS_HOSTS.jira(/** @type {any} */ ({ site: "acme" })), ["acme.atlassian.net"]);
+  assert.deepEqual(TRACKERS.jira.egressHosts(/** @type {any} */ ({ site: "acme" })), ["acme.atlassian.net"]);
   assert.ok(egressRules({ trackerHosts: jira }).includes("jira.acme.io:8443"));
-  assert.deepEqual(TRACKER_EGRESS_HOSTS.asana(/** @type {any} */ ({})), ["app.asana.com"]);
-  assert.deepEqual(TRACKER_EGRESS_HOSTS.linear(/** @type {any} */ ({})), ["api.linear.app"]);
-  assert.deepEqual(TRACKER_EGRESS_HOSTS.github(/** @type {any} */ ({})), ["api.github.com"]);
-  assert.deepEqual(TRACKER_EGRESS_HOSTS["github-projects"](/** @type {any} */ ({})), ["api.github.com"]);
-  assert.deepEqual(TRACKER_EGRESS_HOSTS.local(/** @type {any} */ ({})), []);
-  assert.deepEqual(FORGE_EGRESS_HOSTS.github(/** @type {any} */ ({})), ["github.com", "api.github.com", "uploads.github.com", "*.githubusercontent.com"]);
-  assert.deepEqual(FORGE_EGRESS_HOSTS.gitlab(/** @type {any} */ ({})), ["gitlab.com"]);
-  assert.deepEqual(FORGE_EGRESS_HOSTS.gitlab(/** @type {any} */ ({ baseUrl: "https://git.acme.io:4443" })), ["git.acme.io:4443"]);
+  assert.deepEqual(TRACKERS.asana.egressHosts(/** @type {any} */ ({})), ["app.asana.com"]);
+  assert.deepEqual(TRACKERS.linear.egressHosts(/** @type {any} */ ({})), ["api.linear.app"]);
+  assert.deepEqual(TRACKERS.github.egressHosts(/** @type {any} */ ({})), ["api.github.com"]);
+  assert.deepEqual(TRACKERS["github-projects"].egressHosts(/** @type {any} */ ({})), ["api.github.com"]);
+  assert.deepEqual(TRACKERS.local.egressHosts(/** @type {any} */ ({})), []);
+  assert.deepEqual(FORGES.github.egressHosts(/** @type {any} */ ({})), ["github.com", "api.github.com", "uploads.github.com", "*.githubusercontent.com"]);
+  assert.deepEqual(FORGES.gitlab.egressHosts(/** @type {any} */ ({})), ["gitlab.com"]);
+  assert.deepEqual(FORGES.gitlab.egressHosts(/** @type {any} */ ({ baseUrl: "https://git.acme.io:4443" })), ["git.acme.io:4443"]);
 });
 
 test("egressRules: order agent → tracker → forge → origin → allow, deduped; the origin host is included", () => {

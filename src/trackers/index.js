@@ -1,48 +1,26 @@
 // Tracker registry. Each adapter implements the same interface (see asana.js for
-// the reference doc-comment). Add a platform by dropping a file here and listing
-// it below — the engine never changes. The active tracker is `cfg.tracker.type`.
-import { createAsanaAdapter, ASANA_AGENT_ENV, asanaEgressHosts } from "./asana.js";
-import { createJiraAdapter, JIRA_AGENT_ENV, jiraEgressHosts } from "./jira.js";
-import { createGithubAdapter, GITHUB_AGENT_ENV, githubEgressHosts } from "./github.js";
-import { createGithubProjectsAdapter, GITHUB_PROJECTS_AGENT_ENV, githubProjectsEgressHosts } from "./github-projects.js";
-import { createLocalAdapter, LOCAL_AGENT_ENV } from "./local.js";
-import { createLinearAdapter, LINEAR_AGENT_ENV, linearEgressHosts } from "./linear.js";
+// the reference doc-comment) and exports one descriptor (#898) with its factory plus
+// the static metadata doctor/agent-env need. Add a platform by dropping a file here
+// and listing its descriptor below — the engine never changes. The active tracker is
+// `cfg.tracker.type`.
+import { asanaTracker } from "./asana.js";
+import { jiraTracker } from "./jira.js";
+import { githubTracker } from "./github.js";
+import { githubProjectsTracker } from "./github-projects.js";
+import { localTracker } from "./local.js";
+import { linearTracker } from "./linear.js";
 
 // GitHub has no board sections, so it drives the pipeline off issue LABELS (see github.js).
 // github-projects instead drives off a Projects v2 board's Status field (see that file);
 // linear off one team's workflow states (see linear.js).
-/** @type {Record<string, import('../types/tracker.js').AdapterFactory>} */
+/** @type {Record<string, import('../types/tracker.js').TrackerDescriptor>} */
 export const TRACKERS = {
-  asana: createAsanaAdapter,
-  jira: createJiraAdapter,
-  github: createGithubAdapter,
-  "github-projects": createGithubProjectsAdapter,
-  local: createLocalAdapter,
-  linear: createLinearAdapter,
-};
-
-/** Each tracker's `describe().agentEnv` (the env vars its prompt tells an agent to use), keyed
- * like TRACKERS, so doctor can read it without building an adapter. */
-/** @type {Record<string, string[]>} */
-export const TRACKER_AGENT_ENV = {
-  asana: ASANA_AGENT_ENV,
-  jira: JIRA_AGENT_ENV,
-  github: GITHUB_AGENT_ENV,
-  "github-projects": GITHUB_PROJECTS_AGENT_ENV,
-  local: LOCAL_AGENT_ENV,
-  linear: LINEAR_AGENT_ENV,
-};
-
-/** Each tracker's `describe().egressHosts` from its provider config, keyed like TRACKERS, so
- * doctor can show a sandboxed step's allowlist without building an adapter (local: none). */
-/** @type {Record<string, (pc: import('../types/tracker.js').ProviderConfig) => string[]>} */
-export const TRACKER_EGRESS_HOSTS = {
-  asana: asanaEgressHosts,
-  jira: jiraEgressHosts,
-  github: githubEgressHosts,
-  "github-projects": githubProjectsEgressHosts,
-  local: () => [],
-  linear: linearEgressHosts,
+  asana: asanaTracker,
+  jira: jiraTracker,
+  github: githubTracker,
+  "github-projects": githubProjectsTracker,
+  local: localTracker,
+  linear: linearTracker,
 };
 
 /**
@@ -51,9 +29,9 @@ export const TRACKER_EGRESS_HOSTS = {
  * @returns {import('../types/tracker.js').Adapter}
  */
 export function createAdapter(cfg, store) {
-  const factory = TRACKERS[cfg.provider];
-  if (!factory) {
+  const descriptor = TRACKERS[cfg.provider];
+  if (!descriptor) {
     throw new Error(`unknown tracker "${cfg.provider}". Known: ${Object.keys(TRACKERS).join(", ")}`);
   }
-  return factory(cfg, store);
+  return descriptor.create(cfg, store);
 }
