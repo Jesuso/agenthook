@@ -172,6 +172,17 @@
  */
 
 /**
+ * One tracker's full registry entry (#898): the factory plus the static metadata
+ * doctor/agent-env need without building a live adapter. Exported by the adapter's own
+ * file (e.g. `asanaTracker` in src/trackers/asana.js); src/trackers/index.js only lists
+ * these in TRACKERS, keyed like the registry.
+ * @typedef {object} TrackerDescriptor
+ * @property {AdapterFactory} create
+ * @property {string[]} agentEnv        receiver env vars this tracker's agents get (src/agent-env.js)
+ * @property {(pc: ProviderConfig) => string[]} egressHosts  a sandboxed run's allowlist for this tracker's API
+ */
+
+/**
  * Static per-type tracker metadata, keyed like TRACKERS — available from config alone, without
  * building a live adapter (doctor/init/validate/heartbeat run before credentials are known).
  * Callers outside src/trackers/ read this instead of branching on the tracker type's name.

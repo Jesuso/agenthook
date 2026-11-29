@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { HOST_GIT_SAFE } from "../worktree.js";
-import { FORGE_EGRESS_HOSTS } from "../forges/index.js";
+import { FORGES } from "../forges/index.js";
 
 /** Read a small agent-writable metadata file without trusting its type: a FIFO would block the
  * event loop on open, a symlink would point the host elsewhere, a huge file would be slurped.
@@ -171,7 +171,7 @@ export function forgeOf({ originUrl, forgeType, forgeBaseUrl }) {
 export function inferredForgeEgressHosts(originUrl) {
   const { host, kind } = forgeOf({ originUrl });
   if (!host || !kind) return [];
-  return FORGE_EGRESS_HOSTS[kind]?.({ type: kind, ...(kind === "github" ? {} : { baseUrl: `https://${host}` }) }) ?? [];
+  return FORGES[kind]?.egressHosts({ type: kind, ...(kind === "github" ? {} : { baseUrl: `https://${host}` }) }) ?? [];
 }
 
 /**

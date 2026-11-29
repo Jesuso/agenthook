@@ -463,3 +463,15 @@ export function createGitlabForge(cfg, store) {
     },
   };
 }
+
+/** @type {import('../types/forge.js').ForgeDescriptor} */
+export const gitlabForge = {
+  create: createGitlabForge,
+  agentEnv: GITLAB_FORGE_AGENT_ENV,
+  egressHosts: gitlabForgeEgressHosts,
+  init: {
+    detect: (remoteUrl) => !!parseGitlabRemote(remoteUrl),
+    offer: forgeOffer,
+    block: (ans) => forgeBlock({ project: /** @type {string} */ (ans.project), baseUrl: ans.baseUrl, tokenEnv: /** @type {string} */ (ans.tokenEnv) }),
+  },
+};

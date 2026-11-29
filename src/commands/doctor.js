@@ -41,9 +41,9 @@ import { harnessesOf, resolveHarness } from "../dispatch/harness.js";
 import { exclusiveHarnesses } from "../engine/harnessing.js";
 import { remoteProbeArgv, shQuote } from "../dispatch/executor-ssh.js";
 import { agentEnvAllow, buildAgentEnv, envNameMatches, looksSecret, strippedNames } from "../agent-env.js";
-import { TRACKER_AGENT_ENV, TRACKER_EGRESS_HOSTS } from "../trackers/index.js";
+import { TRACKERS } from "../trackers/index.js";
 import { trackerCaps } from "../trackers/caps.js";
-import { FORGE_AGENT_ENV, FORGE_EGRESS_HOSTS } from "../forges/index.js";
+import { FORGES } from "../forges/index.js";
 import { egressPolicy, egressRules, needsEgressProxy, parseRule } from "../sandbox/egress.js";
 import { isPrivateAddress } from "../sandbox/egress-proxy.mjs";
 import { createIngress } from "../ingress/index.js";
@@ -621,8 +621,8 @@ export function policyLints(cfg) {
  * lines: the tracker prompt's, the forge's, the operator's, and each agent the pipeline spawns.
  * @param {Pick<import('../types/config.js').Config, 'agent'|'pipeline'|'provider'|'forge'|'agentEnvPassthrough'>} cfg */
 function agentEnvSources(cfg) {
-  const tracker = TRACKER_AGENT_ENV[cfg.provider] ?? [];
-  const forge = cfg.forge ? (FORGE_AGENT_ENV[cfg.forge.type] ?? []) : [];
+  const tracker = TRACKERS[cfg.provider]?.agentEnv ?? [];
+  const forge = cfg.forge ? (FORGES[cfg.forge.type]?.agentEnv ?? []) : [];
   const operator = cfg.agentEnvPassthrough ?? [];
   /** @type {Map<string, {name: string, envPassthrough: string[], steps: import('../types/pipeline.js').Step[]}>} */
   const agents = new Map();
@@ -958,8 +958,8 @@ export function egressLints(cfg, { files = [], env = process.env, origins = [] }
   const steps = (cfg.pipeline ?? []).filter((s) => !s.manual && isSandboxed(cfg, s));
   for (const s of steps) if (s.egress?.mode === "open") out.push({ level: "warn", label: `step "${s.id}" egress mode is "open"`, note: exfil });
 
-  const tracker = TRACKER_AGENT_ENV[cfg.provider] ?? [];
-  const forge = cfg.forge ? (FORGE_AGENT_ENV[cfg.forge.type] ?? []) : [];
+  const tracker = TRACKERS[cfg.provider]?.agentEnv ?? [];
+  const forge = cfg.forge ? (FORGES[cfg.forge.type]?.agentEnv ?? []) : [];
   /** @type {Map<string, string[]>} */
   const loopback = new Map();
   for (const s of steps) {
@@ -976,8 +976,8 @@ export function egressLints(cfg, { files = [], env = process.env, origins = [] }
     try {
       const rules = egressRules({
         agentHosts: agent.egressHosts?.(spawnEnv, { step: s }) ?? [],
-        trackerHosts: TRACKER_EGRESS_HOSTS[cfg.provider]?.(cfg.providerConfig) ?? [],
-        forgeHosts: cfg.forge ? (FORGE_EGRESS_HOSTS[cfg.forge.type]?.(cfg.forge) ?? []) : origins.flatMap(inferredForgeEgressHosts),
+        trackerHosts: TRACKERS[cfg.provider]?.egressHosts(cfg.providerConfig) ?? [],
+        forgeHosts: cfg.forge ? (FORGES[cfg.forge.type]?.egressHosts(cfg.forge) ?? []) : origins.flatMap(inferredForgeEgressHosts),
         allow: policy.allow,
         deny: policy.deny,
       });
@@ -1449,7 +1449,7 @@ export function isolationReport(cfg, { userClaudeSettings = null, gitInsteadOf =
   const ghTokenStepEnv = steps.some((s) => s.env && ("GH_TOKEN" in s.env || "GITHUB_TOKEN" in s.env));
   const noCredentials =
     !runTokens &&
-    !(TRACKER_AGENT_ENV[cfg.provider] ?? []).length &&
+    !(TRACKERS[cfg.provider]?.agentEnv ?? []).length &&
     !cfg.forge &&
     !ghTokenPassthrough &&
     !ghTokenStepEnv;

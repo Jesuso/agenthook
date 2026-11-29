@@ -4,8 +4,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { BASE_AGENT_ENV, agentEnvAllow, buildAgentEnv, envNameMatches, looksSecret, strippedNames, HOST_SESSION_ENV, redactSecrets } from "../src/agent-env.js";
 import { AGENTS } from "../src/agents/index.js";
-import { TRACKER_AGENT_ENV, TRACKERS } from "../src/trackers/index.js";
-import { FORGE_AGENT_ENV, FORGES } from "../src/forges/index.js";
+import { TRACKERS } from "../src/trackers/index.js";
+import { FORGES } from "../src/forges/index.js";
 
 const source = {
   PATH: "/usr/bin",
@@ -70,10 +70,10 @@ test("declarations: each agent's envPassthrough, each tracker's and forge's agen
     Object.fromEntries(Object.entries(AGENTS).map(([k, a]) => [k, a.envPassthrough])),
     { claude: ["ANTHROPIC_*", "CLAUDE_*"], cursor: ["CURSOR_API_KEY"], hermes: ["HERMES_HOME"], opencode: ["OPENCODE_*"], pi: ["PI_*"] },
   );
-  assert.deepEqual(Object.keys(TRACKER_AGENT_ENV).sort(), Object.keys(TRACKERS).sort());
-  assert.deepEqual(TRACKER_AGENT_ENV, { asana: ["ASANA_TOKEN"], jira: ["JIRA_API_TOKEN"], github: ["GITHUB_TOKEN"], "github-projects": ["GITHUB_TOKEN"], local: [], linear: ["LINEAR_API_KEY"] });
-  assert.deepEqual(Object.keys(FORGE_AGENT_ENV).sort(), Object.keys(FORGES).sort());
-  assert.deepEqual(FORGE_AGENT_ENV, { github: ["GH_TOKEN", "GITHUB_TOKEN"], gitlab: [] });
+  const trackerAgentEnv = Object.fromEntries(Object.entries(TRACKERS).map(([k, t]) => [k, t.agentEnv]));
+  assert.deepEqual(trackerAgentEnv, { asana: ["ASANA_TOKEN"], jira: ["JIRA_API_TOKEN"], github: ["GITHUB_TOKEN"], "github-projects": ["GITHUB_TOKEN"], local: [], linear: ["LINEAR_API_KEY"] });
+  const forgeAgentEnv = Object.fromEntries(Object.entries(FORGES).map(([k, f]) => [k, f.agentEnv]));
+  assert.deepEqual(forgeAgentEnv, { github: ["GH_TOKEN", "GITHUB_TOKEN"], gitlab: [] });
 });
 
 test("buildAgentEnv: the parent Claude Code session's variables are stripped even under CLAUDE_* or \"*\"", () => {

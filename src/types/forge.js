@@ -98,4 +98,26 @@
 /** A factory `(cfg, store) => Forge`.
  * @typedef {(cfg: Config, store: Store) => Forge} ForgeFactory */
 
+/** What `agenthook init` needs for one forge: detect it from the origin remote (absent on
+ * the default forge, which takes anything undetected), build its init offer, and build its
+ * config block from the wizard answers. Exactly one registered forge has `isDefault: true`.
+ * @typedef {object} ForgeInit
+ * @property {boolean} [isDefault]
+ * @property {(remoteUrl?: string) => boolean} [detect]
+ * @property {(opts: {remoteUrl?: string, trackerType?: string, trackerRepository?: string}) => Record<string, unknown>} offer
+ * @property {(ans: {repository?: string, tokenEnv?: string, _appAuth?: GithubAuthConfig, project?: string, baseUrl?: string}) => ForgeConfig} block
+ */
+
+/**
+ * One forge's full registry entry (#898): the factory plus the static metadata doctor/
+ * agent-env/init need without building a live forge. Exported by the adapter's own file
+ * (e.g. `githubForge` in src/forges/github.js); src/forges/index.js only lists these in
+ * FORGES, keyed like the registry.
+ * @typedef {object} ForgeDescriptor
+ * @property {ForgeFactory} create
+ * @property {string[]} agentEnv        receiver env vars this forge's agents get (src/agent-env.js)
+ * @property {(fc: ForgeConfig) => string[]} egressHosts  a sandboxed run's allowlist for this forge's API
+ * @property {ForgeInit} init
+ */
+
 export {};

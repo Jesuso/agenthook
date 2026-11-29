@@ -767,3 +767,6 @@ export function createJiraAdapter(cfg, store) {
         : null,
   };
 }
+
+/** @type {import('../types/tracker.js').TrackerDescriptor} */
+export const jiraTracker = { create: createJiraAdapter, agentEnv: JIRA_AGENT_ENV, egressHosts: jiraEgressHosts };

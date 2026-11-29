@@ -403,3 +403,6 @@ export function createLocalAdapter(cfg, store) {
     unregisterWebhooks: async () => {},
   };
 }
+
+/** @type {import('../types/tracker.js').TrackerDescriptor} */
+export const localTracker = { create: createLocalAdapter, agentEnv: LOCAL_AGENT_ENV, egressHosts: () => [] };
