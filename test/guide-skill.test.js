@@ -10,7 +10,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { AUTHORING, PROVIDERS, guideTopics, loadGuide, renderAuthoring } from "../src/guide.js";
 import { AGENT_DIRS, SKILL_SRC, detectAgents, installSkillInto, installedSkills, installedVersion, linkSkillInto, packageVersion, planSkillInstall, stampSourceSkill } from "../src/skill-install.js";
-import { skillLints } from "../src/commands/doctor.js";
+import { skillLints } from "../src/doctor/project.js";
 import { installSkill } from "../src/commands/skill.js";
 import { createTools } from "../src/mcp/tools.js";
 

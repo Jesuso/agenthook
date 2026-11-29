@@ -6,7 +6,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { runChecks, agentEnvLints, ghAuthLints, isolationReport, parseForceSshRewrites, runTokenLints } from "../src/commands/doctor.js";
+import { runChecks } from "../src/doctor/run.js";
+import { agentEnvLints, isolationReport, parseForceSshRewrites } from "../src/doctor/isolation.js";
+import { ghAuthLints, runTokenLints } from "../src/doctor/github.js";
 import { cleanProfile, io, problem, recorder } from "./_doctor-helpers.js";
 
 // --- agent env lints (#470): names only, never values ---

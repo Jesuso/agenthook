@@ -1,5 +1,5 @@
 // Pure check for the `ui/dist` bundle vs. `ui/src` — shared by `ah ui` (src/commands/ui.js)
-// and `ah doctor` (src/commands/doctor.js). Kept dependency-free so doctor doesn't pull in
+// and `ah doctor` (src/doctor/run.js). Kept dependency-free so doctor doesn't pull in
 // `src/ui/server.js` just to warn about a stale bundle.
 import fs from "node:fs";
 import path from "node:path";

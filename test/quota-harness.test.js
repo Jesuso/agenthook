@@ -13,7 +13,7 @@ import { createQueue } from "../src/queue.js";
 import { createHarnessQuota } from "../src/engine/controllers.js";
 import { createStore } from "../src/store/index.js";
 import { createOps } from "../src/ops.js";
-import { harnessQuotaLints } from "../src/commands/doctor.js";
+import { harnessQuotaLints } from "../src/doctor/harness-slots.js";
 
 const T0 = Date.parse("2026-11-08T12:00:00Z");
 const MIN = 60000;

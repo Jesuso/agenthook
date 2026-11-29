@@ -77,6 +77,11 @@ lint config.
 - `bin/agenthook.js` — CLI router. Parses argv (global `--config`) and dispatches to `src/commands/*`.
 - `src/commands/*.js` — one file per subcommand (init/start/stop/ls/status/follow/resume/agents/cleanup/
   webhook/catchup/reconcile/doctor/alias/pause). These replace the old bash `scripts/`.
+  `src/commands/doctor.js` is just the `doctor()` entry point (load config, run `--fix`, print the
+  report); the checks themselves live in `src/doctor/`, split by domain — one file per subsystem
+  (harness binaries, harness slots, isolation/agent-env, sandbox/egress, GitHub App auth, project/
+  multi-repo shape, process/pidfile/control-socket), plus `src/doctor/run.js` for the runner
+  (`runChecks`), `--fix` (`applyFixes`) and the report printer (`report`).
   `reconcile` and `run` are thin CLI entries over core logic: `reconcile` calls `runReconcile`/
   `runMergeCatchup` in `src/reconcile.js`; `run`'s entry guard is `entryBlock` in `src/pipeline.js`.
   `pause`/`unpause`/`concurrency` (`src/commands/pause.js`) send the `pause`/`resume`/`set_concurrency`

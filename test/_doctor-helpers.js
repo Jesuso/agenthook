@@ -49,7 +49,7 @@ export function cleanProfile(over = {}) {
 export function recorder(run = false) {
   /** @type {{cmd: string, args: string[], cwd?: string}[]} */
   const calls = [];
-  /** @type {import('../src/commands/doctor.js').Spawner} */
+  /** @type {import('../src/types/doctor.js').Spawner} */
   const spawn = (cmd, args, opts) => {
     calls.push({ cmd, args, cwd: opts.cwd });
     return run ? spawnSync(cmd, args, opts) : { status: 0 };

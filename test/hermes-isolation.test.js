@@ -18,7 +18,7 @@ const { ensureHermesHome, hermesHomeDir, hermesSourceHome, hermesProviderInfo, h
 const { buildHermesArgs, hermes, HERMES_MAX_TURNS } = await import("../src/agents/hermes.js");
 const { listSessions } = await import("../src/sessions.js");
 const { resumeCommand, resumeArgs } = await import("../src/commands/resume.js");
-const { hermesLints } = await import("../src/commands/doctor.js");
+const { hermesLints } = await import("../src/doctor/harness-slots.js");
 const { createDispatcher } = await import("../src/dispatch/index.js");
 const { createStore } = await import("../src/store/index.js");
 

@@ -7,7 +7,7 @@ import path from "node:path";
 import { createQueue } from "../src/queue.js";
 import { buildHarnessing, exclusiveHarnesses } from "../src/engine/harnessing.js";
 import { validateRawConfig } from "../src/config/validate/index.js";
-import { harnessSlotLints } from "../src/commands/doctor.js";
+import { harnessSlotLints } from "../src/doctor/harness-slots.js";
 import { readStatus } from "../src/agent-api/status.js";
 import { readProfile } from "../src/heartbeat.js";
 
