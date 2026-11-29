@@ -601,8 +601,11 @@ Decisions from the design session; vocabulary is in `CONTEXT.md`, the "why" for 
     receiver wrote, not a live read) and carries an "as of \<age\>" label.
   - When the receiver **died** — crashed or was killed rather than stopped cleanly (its pidfile
     still names a dead pid) — the card gets a failed-tone border and a "stopped unexpectedly" pill.
+    It keeps that full card only while the death is recent (within 24h of `lastSeenAt`) or
+    something is still pending (Needs-you > 0); otherwise it moves to the Inactive strip, where its
+    row still carries the "stopped unexpectedly" pill.
 - Down and ghost profiles with nothing pending collapse into a muted **Inactive** strip below; a
-  down profile that still has held/failed tickets, or one that died, keeps a full card.
+  down profile that still has held/failed tickets, or one that died recently, keeps a full card.
 - No cross-profile table, activity rail or global totals.
 
 ### Needs you

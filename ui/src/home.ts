@@ -16,23 +16,29 @@ export type CardModel = {
 
 export type HomeModel = { active: CardModel[]; inactive: CardModel[] };
 
+/** How long a died profile keeps its full first-position card once nothing is pending. */
+export const DIED_FRESH_MS = 24 * 60 * 60 * 1000;
+
 /**
- * Home's cards. A profile gets a full card when its receiver is up, when it died (crashed or was
- * killed rather than stopped), or when it is down but still has something that needs a human
- * (Needs you still applies); the rest fall into the muted Inactive strip. Active cards sort in
- * three groups, ordered by what the operator can act on now: died profiles (needs you desc, then
- * name), then up profiles (needs you desc, then running agents desc, then name), then
- * stopped-but-not-died profiles with something pending (needs you desc, then name). Inactive ones
- * sort by name.
+ * Home's cards. A profile gets a full card when its receiver is up, when it is down but still
+ * has something that needs a human (Needs you still applies), or when it died (crashed or was
+ * killed rather than stopped) recently — within DIED_FRESH_MS of `now` — or has something
+ * pending; an older died profile with nothing pending falls into the muted Inactive strip like
+ * any other stopped profile. Active cards sort in three groups, ordered by what the operator can
+ * act on now: died profiles (needs you desc, then name), then up profiles (needs you desc, then
+ * running agents desc, then name), then stopped-but-not-died profiles with something pending
+ * (needs you desc, then name). Inactive ones sort by name.
  */
 export function buildHome(snapshot: Snapshot, now: number): HomeModel {
   const cards: CardModel[] = snapshot.profiles.map((profile) => {
     const scoped = scopeToProfile(snapshot, profile.name);
+    const summary = summarize(scoped, now);
+    const diedRecently = profile.lastSeenAt != null && now - Date.parse(profile.lastSeenAt) < DIED_FRESH_MS;
     return {
       profile,
-      summary: summarize(scoped, now),
+      summary,
       hasFailed: scoped.tickets.some((t) => t.status === "failed"),
-      died: profile.died,
+      died: profile.died && (summary.needsYou > 0 || diedRecently),
       stale: !profile.up,
     };
   });

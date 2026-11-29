@@ -75,6 +75,18 @@ describe("HomePage", () => {
     expect(html).not.toContain("stopped unexpectedly");
   });
 
+  it("shows the 'stopped unexpectedly' pill on an inactive row for a died profile", () => {
+    const html = render({ profiles: [profile("dev", { up: false, pid: 1234, died: true, lastSeenAt: null })], tickets: [] });
+    expect(html).toContain('data-inactive-row="dev"');
+    expect(html).toContain("stopped unexpectedly");
+  });
+
+  it("shows no 'stopped unexpectedly' pill on an inactive row for a normally stopped profile", () => {
+    const html = render({ profiles: [profile("dev", { up: false, pid: null, died: false, lastSeenAt: null })], tickets: [] });
+    expect(html).toContain('data-inactive-row="dev"');
+    expect(html).not.toContain("stopped unexpectedly");
+  });
+
   it("hides the agents and queued stats on a down card (as Overview does), and renders no empty dl without cost", () => {
     const html = render({ profiles: [profile("sad", { up: false, pid: null })], tickets: [held("sad", "9")] });
     expect(html).toContain('data-profile-card="sad"');

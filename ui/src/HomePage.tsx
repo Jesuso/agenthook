@@ -177,6 +177,11 @@ function InactiveRow({ p, now, items, note }: { p: ProfileView; now: number; ite
         {profileLabel(p)}
       </a>
       <ReceiverStatus p={p} />
+      {p.died && (
+        <Pill tone="failed" title={t("home.diedTitle")}>
+          {t("home.died")}
+        </Pill>
+      )}
       {badge && (
         <Pill tone={badge.kind === "missing" ? "held" : "neutral"} title={badge.title}>
           {badge.text}

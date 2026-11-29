@@ -64,11 +64,50 @@ describe("buildHome", () => {
 
   it("puts a died profile first, even with 0 needs-you, above an up profile with items", () => {
     const home = buildHome(
-      { profiles: [profile("up", { died: false }), profile("crashed", { up: false, pid: 999, died: true })], tickets: [ticket("up", "1", "held")] },
+      {
+        profiles: [profile("up", { died: false }), profile("crashed", { up: false, pid: 999, died: true, lastSeenAt: new Date(NOW - 23 * 60 * 60 * 1000).toISOString() })],
+        tickets: [ticket("up", "1", "held")],
+      },
       NOW,
     );
     expect(home.active.map((c) => c.profile.name)).toEqual(["crashed", "up"]);
     expect(home.active[0]).toMatchObject({ died: true });
+  });
+
+  it("moves a died profile with nothing pending to inactive once the death is more than 24h old", () => {
+    const home = buildHome(
+      { profiles: [profile("crashed", { up: false, pid: 999, died: true, lastSeenAt: new Date(NOW - 25 * 60 * 60 * 1000).toISOString() })], tickets: [] },
+      NOW,
+    );
+    expect(home.active).toEqual([]);
+    expect(home.inactive.map((c) => c.profile.name)).toEqual(["crashed"]);
+  });
+
+  it("keeps a died profile active when nothing is pending but the death is still recent", () => {
+    const home = buildHome(
+      { profiles: [profile("crashed", { up: false, pid: 999, died: true, lastSeenAt: new Date(NOW - 23 * 60 * 60 * 1000).toISOString() })], tickets: [] },
+      NOW,
+    );
+    expect(home.active.map((c) => c.profile.name)).toEqual(["crashed"]);
+    expect(home.inactive).toEqual([]);
+  });
+
+  it("keeps an old died profile active when something still needs a human", () => {
+    const home = buildHome(
+      {
+        profiles: [profile("crashed", { up: false, pid: 999, died: true, lastSeenAt: new Date(NOW - 30 * 24 * 60 * 60 * 1000).toISOString() })],
+        tickets: [ticket("crashed", "1", "held")],
+      },
+      NOW,
+    );
+    expect(home.active.map((c) => c.profile.name)).toEqual(["crashed"]);
+    expect(home.inactive).toEqual([]);
+  });
+
+  it("puts a died profile with lastSeenAt null and nothing pending in inactive", () => {
+    const home = buildHome({ profiles: [profile("crashed", { up: false, pid: 999, died: true, lastSeenAt: null })], tickets: [] }, NOW);
+    expect(home.active).toEqual([]);
+    expect(home.inactive.map((c) => c.profile.name)).toEqual(["crashed"]);
   });
 
   it("never marks a config-missing stopped profile as died, and never ranks it above an up profile", () => {
