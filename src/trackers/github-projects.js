@@ -52,7 +52,7 @@ import { MoveRefusedError } from "./owner.js";
 import { isEpicIssue } from "./github.js";
 import { createGithubAuth, githubFetch } from "../github/auth.js";
 import { githubRunCredentials, originUrl } from "../github/run-token.js";
-import { parseGithubRemote } from "../forges/github.js";
+import { parseGithubRemote } from "../github/remote.js";
 
 /**
  * Route keys from the routeField single-select's option name → [name] or [].

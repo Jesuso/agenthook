@@ -172,6 +172,19 @@
  */
 
 /**
+ * Static per-type tracker metadata, keyed like TRACKERS — available from config alone, without
+ * building a live adapter (doctor/init/validate/heartbeat run before credentials are known).
+ * Callers outside src/trackers/ read this instead of branching on the tracker type's name.
+ * @typedef {object} TrackerCaps
+ * @property {(tc: ProviderConfig) => string|null} repository  the GitHub "owner/repo" this
+ *   tracker's board names (its `repository`, else `owner`+`repo`), for trackers backed by a
+ *   GitHub repo; null for every other tracker (and when the fields are unset)
+ * @property {boolean} needsToken  false only for the local board (no API credentials at all)
+ * @property {boolean} githubAuth  true for trackers that can authenticate as a GitHub App
+ *   (`tracker.auth`) and get per-run GitHub App tokens (#474)
+ */
+
+/**
  * The active tracker's config block (the `tracker` object in agenthook.config.json).
  * Loose by design — each adapter reads its own fields. `${VAR}` refs in any value
  * are already resolved from the environment by loadConfig before adapters see it.

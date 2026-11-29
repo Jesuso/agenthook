@@ -7,6 +7,7 @@ import path from "node:path";
 import { registryDir } from "./config/locations.js";
 import { isFreshStateDir, readMarker } from "./profile.js";
 import { reposOf } from "./repos.js";
+import { trackerCaps } from "./trackers/index.js";
 
 /** @param {number} pid */
 export function isAlive(pid) {
@@ -23,16 +24,15 @@ export function isAlive(pid) {
 const repoOf = (b) => (b?.repository ? String(b.repository) : b?.owner && b?.repo ? `${b.owner}/${b.repo}` : null);
 
 /**
- * The GitHub repository a profile's PRs live in — the forge's, else a github /
- * github-projects tracker's — so a config-less reader (`ah ui`) can build PR links.
+ * The GitHub repository a profile's PRs live in — the forge's, else the tracker's (when it
+ * declares one), so a config-less reader (`ah ui`) can build PR links.
  * @param {import('./types/config.js').Config} cfg
  * @returns {string|null}
  */
 export function repositoryOf(cfg) {
   const fromForge = repoOf(cfg.forge);
   if (fromForge) return fromForge;
-  if (cfg.provider === "github" || cfg.provider === "github-projects") return repoOf(cfg.providerConfig);
-  return null;
+  return trackerCaps(cfg.provider).repository(cfg.providerConfig);
 }
 
 /**
@@ -104,7 +104,7 @@ export function createHeartbeat(cfg) {
     repos: reposOf(cfg).map((r) => ({ id: r.id, path: r.path })),
     repository: repositoryOf(cfg),
     // The steps a local-board ticket can start at (the UI's "New ticket" picker); local only.
-    ...(cfg.provider === "local"
+    ...(!trackerCaps(cfg.provider).needsToken
       ? { ticketSteps: (cfg.pipeline || []).filter((s) => !s.manual && typeof s.sourceStatus === "string" && s.sourceStatus).map((s) => s.id) }
       : {}),
     startedAt: new Date().toISOString(),

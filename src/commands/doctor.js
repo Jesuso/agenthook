@@ -29,7 +29,7 @@ import { hermesSourceHome, hermesProviderInfo } from "../agents/hermes-home.js";
 import { uiBundleState } from "../ui-bundle.js";
 import { isAppAuth, normalizePem, createGithubAuth, mintInstallationToken } from "../github/auth.js";
 import { runTokenPermissions, revokeRunToken, originUrl, RUN_TOKEN_STRIP } from "../github/run-token.js";
-import { parseGithubRemote } from "../forges/github.js";
+import { parseGithubRemote } from "../github/remote.js";
 import { isSandboxed } from "../sandbox/names.js";
 import { DEFAULT_IMAGE, serviceImageRemedy } from "../sandbox/image.js";
 import { sandboxRuntimeChecks, buildImage } from "../sandbox/readiness.js";
@@ -41,7 +41,7 @@ import { harnessesOf, resolveHarness } from "../dispatch/harness.js";
 import { exclusiveHarnesses } from "../engine/harnessing.js";
 import { remoteProbeArgv, shQuote } from "../dispatch/executor-ssh.js";
 import { agentEnvAllow, buildAgentEnv, envNameMatches, looksSecret, strippedNames } from "../agent-env.js";
-import { TRACKER_AGENT_ENV, TRACKER_EGRESS_HOSTS } from "../trackers/index.js";
+import { TRACKER_AGENT_ENV, TRACKER_EGRESS_HOSTS, trackerCaps } from "../trackers/index.js";
 import { FORGE_AGENT_ENV, FORGE_EGRESS_HOSTS } from "../forges/index.js";
 import { egressPolicy, egressRules, needsEgressProxy, parseRule } from "../sandbox/egress.js";
 import { isPrivateAddress } from "../sandbox/egress-proxy.mjs";
@@ -204,7 +204,7 @@ export async function remoteHarnessChecks(cfg, { run }) {
  * @param {Pick<import('../types/config.js').Config, 'provider'|'providerConfig'|'harnesses'|'pipeline'>} cfg
  * @returns {Finding[]} */
 export function remoteTrustLints(cfg) {
-  if (cfg.provider === "local") return [];
+  if (!trackerCaps(cfg.provider).needsToken) return [];
   const pc = cfg.providerConfig ?? {};
   /** @type {{ name: string, user?: string, host: string }[]} */
   const remotes = [];
@@ -699,7 +699,7 @@ export function agentEnvLints(cfg, { env = process.env, platform = process.platf
     if (keys.length) out.push({ level: "warn", label: `agent env: ${a.name} provider keys stripped`, note: `${a.name} may read provider keys from env: ${keys.join(", ")}; add the ones it uses to agentEnvPassthrough`, fix: passthroughFix(keys) });
   }
 
-  const v = cfg.provider === "local" ? null : tokenVar(cfg.configPath);
+  const v = trackerCaps(cfg.provider).needsToken ? tokenVar(cfg.configPath) : null;
   for (const name of tracker) {
     if (v && v !== name && env[name] === undefined) {
       out.push({ level: "warn", label: `agent env: tracker token is \${${v}} but the prompt tells agents to use $${name}, which is unset`, note: "agents can't comment", fix: { manual: `also set ${name} in .env (or set it in each step's env: {"${name}": "\${${v}}"})` } });
@@ -718,7 +718,7 @@ export function agentEnvLints(cfg, { env = process.env, platform = process.platf
  * @param {{spawn: Spawner, onPath: (bin: string) => boolean, env?: Record<string, string|undefined>, platform?: string}} io
  * @returns {Finding[]} */
 export function ghAuthLints(cfg, { spawn, onPath: have, env = process.env, platform = process.platform }) {
-  if (cfg.provider === "local") return [];
+  if (!trackerCaps(cfg.provider).needsToken) return [];
   if (!have("gh")) return [{ level: "warn", label: "gh not on PATH", note: "agents open and review PRs with gh", fix: { manual: "install the GitHub CLI (https://cli.github.com)" } }];
   const { allowFor } = agentEnvSources(cfg);
   const agentEnv = buildAgentEnv({ source: env, allow: allowFor(agentFor(cfg).envPassthrough ?? []), platform });
@@ -816,6 +816,8 @@ export function repoLints(cfg) {
  * @returns {{level: 'warn', label: string, note: string}[]} */
 export function forgeLints(cfg) {
   if (cfg.forge?.type === "gitlab") return gitlabForgeLints(cfg.forge);
+  // Kept as an explicit "github" check (#892): this warns specifically about the label-driven
+  // github tracker missing a forge, not github-projects (Status-field driven; no such warning).
   if (cfg.provider !== "github" || cfg.forge) return [];
   return [{ level: "warn", label: "forge configured", note: "no forge block — merge/CI events will not arrive" }];
 }
@@ -1353,7 +1355,7 @@ const blockRepo = (block) => (block?.repository ? String(block.repository) : blo
  * @param {{originRepo?: (repoPath: string) => string|null}} [io]
  * @returns {{ level: 'info'|'warn', label: string, note?: string }[]} */
 export function runTokenLints(cfg, { originRepo = (p) => parseGithubRemote(originUrl(p)) } = {}) {
-  const githubTracker = cfg.provider === "github" || cfg.provider === "github-projects";
+  const githubTracker = trackerCaps(cfg.provider).githubAuth;
   const githubForge = cfg.forge?.type === "github";
   if (!githubTracker && !githubForge) return [];
   const forgeApp = githubForge && isAppAuth(cfg.forge);
@@ -1379,7 +1381,7 @@ export function runTokenLints(cfg, { originRepo = (p) => parseGithubRemote(origi
  * `githubRunToken` not false — the same condition runTokenLints uses. Pure.
  * @param {Pick<import('../types/config.js').Config, 'provider'|'providerConfig'|'forge'|'githubRunToken'>} cfg */
 const usesRunTokens = (cfg) =>
-  cfg.githubRunToken !== false && (((cfg.provider === "github" || cfg.provider === "github-projects") && isAppAuth(cfg.providerConfig)) || (cfg.forge?.type === "github" && isAppAuth(cfg.forge)));
+  cfg.githubRunToken !== false && ((trackerCaps(cfg.provider).githubAuth && isAppAuth(cfg.providerConfig)) || (cfg.forge?.type === "github" && isAppAuth(cfg.forge)));
 
 /** The git `url.<base>.insteadof` rules that rewrite https://github.com/ to SSH ("force SSH"):
  * a run token's HTTPS push then goes out over SSH with the operator's key. `text` is the stdout of
@@ -1582,7 +1584,7 @@ export async function runChecks(cfg, io = {}) {
 
   const profile = readProfile(cfg.stateKey);
 
-  if (cfg.provider === "local") info("local tracker — no token needed");
+  if (!trackerCaps(cfg.provider).needsToken) info("local tracker — no token needed");
   else if (isAppAuth(cfg.providerConfig)) {
     const runTokenRepo = cfg.githubRunToken !== false ? (blockRepo(cfg.providerConfig) ?? parseGithubRemote(originUrl(primaryRepo(cfg).path))) : null;
     checks.push(...(await githubAppChecks(cfg.providerConfig, "tracker", { fetch: f, runTokenRepo })));
