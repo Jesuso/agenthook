@@ -2,12 +2,11 @@
 // files that coding agents and people navigate by; a stale one costs a failed read and a search.
 // Scans comments/JSDoc in src/, bin/, ui/src/, test/*.js plus prose in docs/internals/*.md and
 // CLAUDE.md for path-shaped tokens and fails when the named file does not exist on disk.
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { existsSync } from "node:fs";
 
 const __dirname = join(fileURLToPath(import.meta.url), "..");
 const ROOT = join(__dirname, "..");
@@ -38,11 +37,27 @@ function walk(dir, exts) {
 }
 
 /**
- * Blank out string/template literals and non-comment code, keep comment text (and its
+ * True when a `/` at content[i] opens a regex literal rather than division: the last
+ * non-whitespace character before it is a punctuation mark that can't end an expression
+ * (`(`, `,`, `=`, `:`, `[`, `!`, `&`, `|`, `?`, `{`, `}`, `;`), it's preceded by the `return`
+ * keyword, or it's the start of the file.
+ */
+function isRegexContext(content, i) {
+  let j = i - 1;
+  while (j >= 0 && /\s/.test(content[j])) j--;
+  if (j < 0) return true;
+  if ("(,=:[!&|?{};".includes(content[j])) return true;
+  return /\breturn$/.test(content.slice(Math.max(0, j - 5), j + 1));
+}
+
+/**
+ * Blank out string/template/regex literals and non-comment code, keep comment text (and its
  * newlines) verbatim — the inverse of test/any-ratchet.test.js's reduceTsText. One
  * escape-aware left-to-right pass so an apostrophe in a line comment never opens a phantom
  * string, and the result stays line-aligned with the input (every `\n` is preserved) so a
- * match's line number can be read straight off `out.split("\n")`.
+ * match's line number can be read straight off `out.split("\n")`. Regex literals are blanked
+ * like strings so a quote inside one (e.g. `/pipeline step "([^"]*)"/`) never opens a phantom
+ * string that swallows a later comment.
  */
 function commentsOnly(content) {
   let out = "";
@@ -63,6 +78,33 @@ function commentsOnly(content) {
     } else if (c === "/" && c2 === "/") {
       while (i < n && content[i] !== "\n") {
         out += content[i];
+        i++;
+      }
+    } else if (c === "/" && c2 !== "*" && c2 !== "/" && isRegexContext(content, i)) {
+      out += " ";
+      i++;
+      let inClass = false;
+      while (i < n && (inClass || content[i] !== "/")) {
+        if (content[i] === "\\") {
+          out += " ";
+          i++;
+          if (i < n) {
+            out += content[i] === "\n" ? "\n" : " ";
+            i++;
+          }
+          continue;
+        }
+        if (content[i] === "[") inClass = true;
+        else if (content[i] === "]") inClass = false;
+        out += content[i] === "\n" ? "\n" : " ";
+        i++;
+      }
+      if (i < n) {
+        out += " ";
+        i++;
+      }
+      while (i < n && /[a-z]/i.test(content[i])) {
+        out += " ";
         i++;
       }
     } else if (c === "'" || c === '"' || c === "`") {
@@ -142,6 +184,15 @@ function collectDeadRefs() {
   }
   return dead;
 }
+
+test("commentsOnly keeps a comment after a regex literal containing a quote", () => {
+  const snippet = [
+    'const byId = /pipeline step "([^"]*)"/.exec(e);',
+    "// src/does-not-exist.js",
+  ].join("\n");
+  const scanned = commentsOnly(snippet);
+  assert.deepEqual(findPaths(scanned), [{ line: 2, path: "src/does-not-exist.js" }]);
+});
 
 test("no dead file-path references in comments/docs", () => {
   const dead = collectDeadRefs();
