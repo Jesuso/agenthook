@@ -77,9 +77,14 @@ Each lives behind its own one-interface adapter. See `docs/agenthook-v2.md` for 
   executor when it has one, else exactly `isSandboxed(cfg, step)` as before — picks it per run;
   see [dispatch.md](dispatch.md#the-executor-axis-srcdispatchexecutorjs-682-689).
 - `src/forges/*.js` + `index.js` — optional forge adapters (`github`, `gitlab`). Each adapter file
-  exports a single `ForgeDescriptor` (#898) — `{create, agentEnv, egressHosts, init}` — and
-  `index.js`'s `FORGES` registry (keyed by `cfg.forge.type`) just lists them; adding a forge is one
-  file plus one registry line. No `forge` block → `createForge` returns null and nothing changes.
+  exports a single `ForgeDescriptor` (#898) — `{create, agentEnv, egressHosts, sandboxGit, init}` —
+  and `index.js`'s `FORGES` registry (keyed by `cfg.forge.type`) just lists them; adding a forge is
+  one file plus one registry line. No `forge` block → `createForge` returns null and nothing changes.
+  `sandboxGit` (#904) is the forge's git facts for a sandboxed run — `{fixedHost?, inferFromHost,
+  credentialHelper}` — so `src/dispatch/sandbox.js`'s `forgeOf`/`gitSandboxEnv`/
+  `inferredForgeEgressHosts` never compare a forge name or host pattern themselves: they ask
+  `FORGES[type].sandboxGit` instead (github: `fixedHost:"github.com"`; gitlab: no `fixedHost` — the
+  host comes from `forge.baseUrl`, else the origin).
   Interface: `describe`, `authenticate` (sync), `processEvents`, `registerWebhook`,
   `unregisterWebhooks`. Shared helpers (`FORGE_PATH`/`isForgePath`, `refFromBranch`, `fenceLog`,
   `mergeStepCandidates`) live in `src/forges/common.js`, never inside one adapter —

@@ -7,6 +7,10 @@ import { execFileSync } from "node:child_process";
 import { HOST_GIT_SAFE } from "../worktree.js";
 import { FORGES } from "../forges/index.js";
 
+/** The registered forge descriptor's sandbox git facts for `kind`, or undefined for an
+ * unregistered/unknown forge name. @param {string|undefined} kind */
+const sandboxGitOf = (kind) => (kind ? FORGES[kind]?.sandboxGit : undefined);
+
 /** Read a small agent-writable metadata file without trusting its type: a FIFO would block the
  * event loop on open, a symlink would point the host elsewhere, a huge file would be slurped.
  * @param {string} file @returns {string|undefined}  undefined unless a regular file ≤ 4 KiB */
@@ -155,12 +159,14 @@ export function hostOf(url) {
 }
 
 /** The git host and forge kind a run talks to: the configured forge's, else inferred from the
- * origin (`github.com` → github, a `gitlab` host → gitlab). Pure.
+ * origin (each registered forge's `sandboxGit.inferFromHost`, in registry order). Pure.
  * @param {{originUrl?: string, forgeType?: string, forgeBaseUrl?: string}} o
  * @returns {{host?: string, kind?: string}} */
 export function forgeOf({ originUrl, forgeType, forgeBaseUrl }) {
-  const host = forgeType === "github" ? "github.com" : hostOf(forgeBaseUrl) ?? hostOf(originUrl);
-  const kind = forgeType ?? (host === "github.com" ? "github" : host && /gitlab/.test(host) ? "gitlab" : undefined);
+  const fixedHost = sandboxGitOf(forgeType)?.fixedHost;
+  const host = fixedHost ?? hostOf(forgeBaseUrl) ?? hostOf(originUrl);
+  if (forgeType) return { host, kind: forgeType };
+  const kind = host ? Object.keys(FORGES).find((k) => FORGES[k].sandboxGit.inferFromHost(host)) : undefined;
   return { host, kind };
 }
 
@@ -171,7 +177,8 @@ export function forgeOf({ originUrl, forgeType, forgeBaseUrl }) {
 export function inferredForgeEgressHosts(originUrl) {
   const { host, kind } = forgeOf({ originUrl });
   if (!host || !kind) return [];
-  return FORGES[kind]?.egressHosts({ type: kind, ...(kind === "github" ? {} : { baseUrl: `https://${host}` }) }) ?? [];
+  const fc = FORGES[kind]?.sandboxGit.inferFromHost(host);
+  return fc ? FORGES[kind].egressHosts(fc) : [];
 }
 
 /**
@@ -196,8 +203,8 @@ export function gitSandboxEnv({ originUrl, forgeType, forgeBaseUrl, author, skip
   const pairs = [];
   if (host && !(skipHostAuth && host === "github.com")) {
     pairs.push([`url.https://${host}/.insteadOf`, `git@${host}:`], [`url.https://${host}/.insteadOf`, `ssh://git@${host}/`]);
-    if (kind === "github") pairs.push([`credential.https://${host}.helper`, "!gh auth git-credential"]);
-    else if (kind === "gitlab") pairs.push([`credential.https://${host}.helper`, `!f() { test "$1" = get && echo username=oauth2 && echo "password=$GITLAB_TOKEN"; }; f`]);
+    const helper = sandboxGitOf(kind)?.credentialHelper;
+    if (helper) pairs.push([`credential.https://${host}.helper`, helper]);
   }
   pairs.push(["safe.directory", "*"]);
   pairs.push(["push.default", "current"]);

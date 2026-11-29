@@ -464,11 +464,20 @@ export function createGitlabForge(cfg, store) {
   };
 }
 
+/** This forge's sandbox git facts (#904): no fixed host (the host comes from
+ * `forge.baseUrl`, else the origin), an inference rule matching any "gitlab"-ish host,
+ * and the credential helper that reads GITLAB_TOKEN from the run's env. */
+export const gitlabSandboxGit = /** @type {import('../types/forge.js').ForgeSandboxGit} */ ({
+  inferFromHost: (host) => (/gitlab/.test(host) ? { type: "gitlab", baseUrl: `https://${host}` } : undefined),
+  credentialHelper: '!f() { test "$1" = get && echo username=oauth2 && echo "password=$GITLAB_TOKEN"; }; f',
+});
+
 /** @type {import('../types/forge.js').ForgeDescriptor} */
 export const gitlabForge = {
   create: createGitlabForge,
   agentEnv: GITLAB_FORGE_AGENT_ENV,
   egressHosts: gitlabForgeEgressHosts,
+  sandboxGit: gitlabSandboxGit,
   init: {
     detect: (remoteUrl) => !!parseGitlabRemote(remoteUrl),
     offer: forgeOffer,
