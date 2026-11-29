@@ -28,9 +28,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { DEFAULT_IMAGE, serviceImageRemedy } from "./image.js";
+import { DEFAULT_IMAGE, serviceImageRemedy, harnessImages, serviceImages } from "./image.js";
 import { needsEgressProxy } from "./egress.js";
-import { isSandboxed, EGRESS_PROXY_ENV_KEYS } from "./names.js";
+import { EGRESS_PROXY_ENV_KEYS } from "./names.js";
 
 /** The container's HOME (a per-run host dir is mounted here). */
 export const SANDBOX_HOME = "/home/agent";
@@ -196,28 +196,6 @@ export function serviceArgs(o) {
     ...Object.keys(o.env ?? {}).flatMap((k) => ["-e", k]),
     o.image,
   ];
-}
-
-/** Every harness's own `sandbox.image` (a run on that harness uses it instead of `sandbox.image`). Pure.
- * @param {Pick<import('../types/config.js').Config, 'harnesses'>} cfg @returns {string[]} */
-export function harnessImages(cfg) {
-  /** @type {Set<string>} */
-  const out = new Set();
-  for (const h of Object.values(cfg.harnesses ?? {})) if (h.sandbox?.image) out.add(h.sandbox.image);
-  return [...out];
-}
-
-/** Every image a sandboxed step's services reference, in pipeline order. Pure.
- * @param {Pick<import('../types/config.js').Config, 'sandbox'|'pipeline'>} cfg @returns {string[]} */
-export function serviceImages(cfg) {
-  const catalog = cfg.sandbox?.services ?? {};
-  /** @type {Set<string>} */
-  const out = new Set();
-  for (const s of cfg.pipeline ?? []) {
-    if (s.manual || !isSandboxed(cfg, s)) continue;
-    for (const n of s.services ?? []) if (Object.hasOwn(catalog, n)) out.add(catalog[n].image);
-  }
-  return [...out];
 }
 
 /**
