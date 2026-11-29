@@ -1,7 +1,7 @@
 import "./_setup.js"; // first: isolate AGENTHOOK_HOME even for single-file `node --test` runs
 // A step's `gate` (#710), wired through step.js/finish.js — not just runGate in isolation
 // (test/dispatch-gate.test.js covers that). Same fake-`claude` pattern as the verdict-repair
-// tests in test/dispatch.test.js: a counter + optional session id + a prompt log, plus a small
+// tests in test/dispatch-repair.test.js: a counter + optional session id + a prompt log, plus a small
 // real shell "gate" that fails until a counter file it owns reaches $GATE_GOOD_AT.
 import test from "node:test";
 import assert from "node:assert/strict";

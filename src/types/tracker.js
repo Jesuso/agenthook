@@ -135,8 +135,8 @@
  */
 
 /**
- * The provider contract. One file in src/providers/ exports a factory returning
- * this; register it in src/providers/index.js. The engine talks ONLY through here.
+ * The provider contract. One file in src/trackers/ exports a factory returning
+ * this; register it in src/trackers/index.js. The engine talks ONLY through here.
  * @typedef {object} Adapter
  * @property {() => AdapterMeta} describe
  * @property {(ctx: EventCtx) => AuthResult} authenticate

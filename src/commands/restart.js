@@ -1,4 +1,4 @@
-// `agenthook restart` — ask the running receiver to restart once idle (src/engine.js
+// `agenthook restart` — ask the running receiver to restart once idle (src/engine/controllers.js
 // createRestartRequester, over the control socket). No `--wait`/polling: it reports the
 // accepted state and leaves watching to `agenthook status` / `agenthook events --follow`.
 import { peekConfig } from "../config/load.js";

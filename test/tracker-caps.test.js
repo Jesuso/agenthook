@@ -1,7 +1,7 @@
 import "./_setup.js"; // first: isolate AGENTHOOK_HOME even for single-file `node --test` runs
 // Tracker capabilities (#892, #897): static per-type metadata callers read instead of branching
 // on `cfg.provider`'s name — available from config alone, no live adapter needed. caps.js is
-// import-free (like src/agents/names.js / src/sandbox/names.js) so src/config/validate/,
+// import-free (like src/shared/agent-names.js / src/sandbox/names.js) so src/config/validate/,
 // src/heartbeat.js, src/ui/server.js and src/forges/ never pull in the Node-side registry just
 // to read these fields.
 import test from "node:test";
@@ -18,7 +18,7 @@ test("TRACKER_CAPS has one entry per registered tracker", () => {
   assert.deepEqual(Object.keys(TRACKER_CAPS).sort(), Object.keys(TRACKERS).sort());
 });
 
-// Unlike src/agents/names.js / src/sandbox/names.js (literally zero imports), caps.js is allowed
+// Unlike src/shared/agent-names.js / src/sandbox/names.js (literally zero imports), caps.js is allowed
 // JSDoc `import('./x.js').Foo` type refs (erased at build) — only a real import/export statement
 // would pull the Node-side registry. Those always start a line with "import"/"export"; a JSDoc
 // type ref lives inside a `/** ... */` comment line starting with "*".

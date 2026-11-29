@@ -19,7 +19,7 @@ import { translate } from "./i18n";
 /** A step's stage-binding key family (src/types/tracker.js `StageKeys`). */
 export type StageKeys = { source: string; success: string; failure: string; hold: string; queue: string };
 export type StageOption = { id: string; label: string };
-/** `GET /api/discover` 200 body (src/control.js `discover`). */
+/** `GET /api/discover` 200 body (src/control/server.js `discover`). */
 export type Discover = { tracker: string; stageKeys: StageKeys | null; stages: StageOption[] | null };
 
 export const STAGE_ROLES = ["source", "success", "failure", "hold", "queue"] as const;
@@ -309,7 +309,7 @@ export function advancedSet(step: Record<string, unknown>, trackerType: unknown,
 }
 
 /**
- * The pipeline-step subset of src/config.js `validateRawConfig`, same wording, each tagged with the
+ * The pipeline-step subset of src/config/validate/index.js `validateRawConfig`, same wording, each tagged with the
  * step index it belongs to (a duplicate id → the later occurrence). Display only: the server's 422
  * stays authoritative.
  */
@@ -354,7 +354,7 @@ function pipelineChecks(raw: unknown): { index: number; error: string }[] {
 
 /**
  * The checks the top panel lists: the pipeline's (flat, in step order), then the sinks' and the
- * digest's — the same import-free rules src/config.js runs. Display only.
+ * digest's — the same import-free rules src/config/validate/index.js runs. Display only.
  */
 export function clientErrors(raw: unknown): string[] {
   const r = isObj(raw) ? raw : {};
@@ -452,7 +452,7 @@ export function ingressFields(type: string): { common: SchemaEntry[]; advanced: 
   return { common: common.filter(keep), advanced: advanced.filter(keep) };
 }
 
-/** The effective ingress type: absent block or type → `manual` (src/config.js). */
+/** The effective ingress type: absent block or type → `manual` (src/config/load.js). */
 export const ingressType = (raw: unknown): string => {
   const t = readBlock(raw, "ingress")?.type;
   return typeof t === "string" && t !== "" ? t : "manual";
@@ -479,8 +479,8 @@ export function secretState(value: unknown): SecretState {
 export const refInProgress = (s: string): boolean => /^\$(\{[A-Z0-9_]*\}?)?$/.test(s);
 
 /**
- * The `forge.ciTarget` picker: the agent (non-manual) step ids it may name (src/config.js), and the
- * step an unset target bounces to — the first `createsWorktree` step (src/dispatch.js), else null.
+ * The `forge.ciTarget` picker: the agent (non-manual) step ids it may name (src/config/validate/index.js), and the
+ * step an unset target bounces to — the first `createsWorktree` step (src/dispatch/ci.js), else null.
  */
 export function ciTargetOptions(raw: unknown): { ids: string[]; defaultId: string | null } {
   const steps = readSteps(raw);
@@ -674,7 +674,7 @@ export const repoFieldPath = (i: number, key: string): JSONPath => [...REPOS, i,
 
 /**
  * Append a repo card. Absent `repos` seeds `[{ id: "default", path: <repoPath or "">, default: true }]`
- * — the same default the receiver synthesizes on its own (src/config.js `resolveRepos`), so routing
+ * — the same default the receiver synthesizes on its own (src/config/load.js `resolveRepos`), so routing
  * doesn't change. A later add appends `{ id: "", path: "" }`.
  */
 export function addRepo(text: string): string {

@@ -1,7 +1,7 @@
 import "./_setup.js"; // first: isolate AGENTHOOK_HOME even for single-file `node --test` runs
 // The Claude agent adapter — pure-unit coverage (no real `claude` spawn): the argv builder
 // (per-step --model / --effort passthrough, invalid-effort fallback), the stream-json parser,
-// and the usage record / unpriced tagging. Moved verbatim from test/dispatch.test.js.
+// and the usage record / unpriced tagging.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

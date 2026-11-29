@@ -2,7 +2,7 @@
 
 Callers outside `src/trackers/` (doctor, init, config validation, heartbeat, forges) never branch
 on `cfg.provider`'s name — they read `trackerCaps(type)` from the import-free `src/trackers/caps.js`
-(like `src/agents/names.js` / `src/sandbox/names.js`; `src/trackers/index.js` — the Node-side
+(like `src/shared/agent-names.js` / `src/sandbox/names.js`; `src/trackers/index.js` — the Node-side
 registry that imports every adapter — never re-exports it, #897), static per-type metadata keyed
 like `TRACKERS`, available from config alone without building a live adapter:
 `repository(trackerCfg)` (the GitHub `"owner/repo"` a github/github-projects tracker names as a
