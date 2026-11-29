@@ -357,11 +357,15 @@ test("real ssh: an AGENTHOOK_ env value reaches the agent, and neither it nor th
       assert.ok(!cmdline.includes(secretEnv), `the env value must not reach any process argv (pid ${pid}: ${JSON.stringify(cmdline)})`);
       assert.ok(!cmdline.includes(secretPrompt), `the prompt must not reach any process argv (pid ${pid}: ${JSON.stringify(cmdline)})`);
     }
+    // Wait for the script to have written env-out.txt BEFORE killing it: once it's dead, no
+    // amount of polling after the kill will make a file its writer never got to appear.
+    const envOutDeadline = Date.now() + 10_000;
+    // Poll for the content, not just the file: the shell's `>` creates it empty before printf fills it.
+    const envOut = () => (fs.existsSync(envOutFile) ? fs.readFileSync(envOutFile, "utf8") : null);
+    while (envOut() !== secretEnv && Date.now() < envOutDeadline) await new Promise((r) => setTimeout(r, 50));
+    assert.equal(fs.readFileSync(envOutFile, "utf8"), secretEnv, "the agent must still SEE the env value on its own stdin-independent env");
     process.kill(Number(agentPid), "SIGKILL");
     await promise;
-    const envOutDeadline = Date.now() + 5000;
-    while (!fs.existsSync(envOutFile) && Date.now() < envOutDeadline) await new Promise((r) => setTimeout(r, 50));
-    assert.equal(fs.readFileSync(envOutFile, "utf8"), secretEnv, "the agent must still SEE the env value on its own stdin-independent env");
   } finally {
     if (fs.existsSync(pidFile)) {
       try {
