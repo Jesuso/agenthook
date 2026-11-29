@@ -41,7 +41,8 @@ import { harnessesOf, resolveHarness } from "../dispatch/harness.js";
 import { exclusiveHarnesses } from "../engine/harnessing.js";
 import { remoteProbeArgv, shQuote } from "../dispatch/executor-ssh.js";
 import { agentEnvAllow, buildAgentEnv, envNameMatches, looksSecret, strippedNames } from "../agent-env.js";
-import { TRACKER_AGENT_ENV, TRACKER_EGRESS_HOSTS, trackerCaps } from "../trackers/index.js";
+import { TRACKER_AGENT_ENV, TRACKER_EGRESS_HOSTS } from "../trackers/index.js";
+import { trackerCaps } from "../trackers/caps.js";
 import { FORGE_AGENT_ENV, FORGE_EGRESS_HOSTS } from "../forges/index.js";
 import { egressPolicy, egressRules, needsEgressProxy, parseRule } from "../sandbox/egress.js";
 import { isPrivateAddress } from "../sandbox/egress-proxy.mjs";
@@ -816,9 +817,9 @@ export function repoLints(cfg) {
  * @returns {{level: 'warn', label: string, note: string}[]} */
 export function forgeLints(cfg) {
   if (cfg.forge?.type === "gitlab") return gitlabForgeLints(cfg.forge);
-  // Kept as an explicit "github" check (#892): this warns specifically about the label-driven
-  // github tracker missing a forge, not github-projects (Status-field driven; no such warning).
-  if (cfg.provider !== "github" || cfg.forge) return [];
+  // Uses authoritativeRepository (#897), true only for the label-driven github tracker — not
+  // github-projects (Status-field driven; no such warning).
+  if (!trackerCaps(cfg.provider).authoritativeRepository(cfg.providerConfig) || cfg.forge) return [];
   return [{ level: "warn", label: "forge configured", note: "no forge block — merge/CI events will not arrive" }];
 }
 
@@ -1584,7 +1585,7 @@ export async function runChecks(cfg, io = {}) {
 
   const profile = readProfile(cfg.stateKey);
 
-  if (!trackerCaps(cfg.provider).needsToken) info("local tracker — no token needed");
+  if (!trackerCaps(cfg.provider).needsToken) info("no token needed for this tracker");
   else if (isAppAuth(cfg.providerConfig)) {
     const runTokenRepo = cfg.githubRunToken !== false ? (blockRepo(cfg.providerConfig) ?? parseGithubRemote(originUrl(primaryRepo(cfg).path))) : null;
     checks.push(...(await githubAppChecks(cfg.providerConfig, "tracker", { fetch: f, runTokenRepo })));

@@ -45,32 +45,6 @@ export const TRACKER_EGRESS_HOSTS = {
   linear: linearEgressHosts,
 };
 
-/** "owner/name" from a block's `repository`, else `owner` + `repo`. @param {import('../types/tracker.js').ProviderConfig} tc */
-const repoOf = (tc) => (tc?.repository ? String(tc.repository) : tc?.owner && tc?.repo ? `${tc.owner}/${tc.repo}` : null);
-
-/** No GitHub repo, no App auth — every tracker that isn't github/github-projects. */
-const NOT_GITHUB_CAPS = { repository: () => /** @type {string|null} */ (null), needsToken: true, githubAuth: false };
-
-/** Static per-type tracker metadata (#892) — see TrackerCaps. Callers outside src/trackers/
- * read this instead of branching on `cfg.provider`'s name.
- * @type {Record<string, import('../types/tracker.js').TrackerCaps>} */
-export const TRACKER_CAPS = {
-  asana: NOT_GITHUB_CAPS,
-  jira: NOT_GITHUB_CAPS,
-  github: { repository: repoOf, needsToken: true, githubAuth: true },
-  "github-projects": { repository: repoOf, needsToken: true, githubAuth: true },
-  local: { repository: () => null, needsToken: false, githubAuth: false },
-  linear: NOT_GITHUB_CAPS,
-};
-
-/** `TRACKER_CAPS[type]`, so a config-less reader doesn't duplicate the lookup/fallback.
- * Unknown types fail closed (needsToken true, nothing GitHub-specific) — the same posture
- * as `cfg.tracker.assigneeFilter` unset.
- * @param {string} type @returns {import('../types/tracker.js').TrackerCaps} */
-export function trackerCaps(type) {
-  return TRACKER_CAPS[type] ?? NOT_GITHUB_CAPS;
-}
-
 /**
  * @param {import('../types/config.js').Config} cfg
  * @param {import('../types/state.js').Store} store

@@ -15,7 +15,7 @@ import { NAME_ERROR, STATE_ID_ERROR, BRANCH_PREFIX_RE, validName, ENV_PATTERN_RE
 import { harnessesErrors } from "./harnesses.js";
 import { stepErrors } from "./steps.js";
 import { sandboxErrors } from "./sandbox.js";
-import { trackerCaps } from "../../trackers/index.js";
+import { trackerCaps } from "../../trackers/caps.js";
 
 /**
  * Structural validation of a config object WITHOUT resolving it: pure (no fs, no env, no

@@ -13,7 +13,8 @@
 import fs from "node:fs";
 import { loadConfig } from "../config/load.js";
 import { createStore } from "../store/index.js";
-import { createAdapter, trackerCaps } from "../trackers/index.js";
+import { createAdapter } from "../trackers/index.js";
+import { trackerCaps } from "../trackers/caps.js";
 import { localBoardPath, normalizeBlockedBy, openBlockersOf } from "../trackers/local.js";
 import { readProfile } from "../heartbeat.js";
 import { controlRequest } from "../control/client.js";
