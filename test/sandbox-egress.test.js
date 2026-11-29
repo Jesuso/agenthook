@@ -4,7 +4,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { egressRules, egressPolicy, REGISTRY_PRESETS, needsEgressProxy } from "../src/sandbox/egress.js";
 import { urlRule, originRule } from "../src/sandbox/host-rule.js";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { claudeEgressHosts, claude } from "../src/agents/claude.js";
 import { TRACKERS } from "../src/trackers/index.js";
 import { FORGES } from "../src/forges/index.js";
@@ -99,4 +100,21 @@ test("urlRule / originRule / needsEgressProxy", () => {
 test("host-rule.js stays import-free so adapters can use it without pulling in the egress policy module", () => {
   const src = readFileSync(new URL("../src/sandbox/host-rule.js", import.meta.url), "utf8");
   assert.ok(!/^import /m.test(src), "host-rule.js must not have any import statement");
+});
+
+test("nothing outside src/sandbox imports src/sandbox/container.js", () => {
+  const root = new URL("../src/", import.meta.url);
+  /** @param {URL} dir @returns {string[]} */
+  function walk(dir) {
+    const files = [];
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name === "sandbox") continue;
+      const full = new URL(`${entry.name}${entry.isDirectory() ? "/" : ""}`, dir);
+      if (entry.isDirectory()) files.push(...walk(full));
+      else if (entry.name.endsWith(".js")) files.push(fileURLToPath(full));
+    }
+    return files;
+  }
+  const offenders = walk(root).filter((f) => /\bfrom\s+["'][^"']*sandbox\/container\.js["']/.test(readFileSync(f, "utf8")));
+  assert.deepEqual(offenders, [], "only src/sandbox/* may import container.js; go through src/sandbox/index.js or image.js instead");
 });

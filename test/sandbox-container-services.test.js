@@ -5,8 +5,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { containerArgs, createContainerSandbox, execRun, serviceArgs, serviceImages, DEFAULT_NETWORK } from "../src/sandbox/container.js";
-import { DEFAULT_IMAGE } from "../src/sandbox/image.js";
+import { containerArgs, createContainerSandbox, execRun, serviceArgs, DEFAULT_NETWORK } from "../src/sandbox/container.js";
+import { DEFAULT_IMAGE, serviceImages } from "../src/sandbox/image.js";
 import { stubRun, tmpCfg, egressRun, wrapArgs } from "./_sandbox-container-helpers.js";
 
 test("serviceArgs: the fixed ADR 0007 hardening, the network alias, --pull never, the profile/ref/step labels, env by name only", () => {

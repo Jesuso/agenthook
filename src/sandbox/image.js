@@ -2,6 +2,7 @@
 // src/ (docker/ is not in the npm package), and is built with the Dockerfile on stdin and no
 // build context: `<runtime> build -t <image> -`. `agenthook doctor --fix` runs exactly that.
 import { readFileSync } from "node:fs";
+import { isSandboxed } from "./names.js";
 
 const pkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
 
@@ -63,4 +64,26 @@ export function serviceImageRemedy(runtime, img) {
   if (repo.split("/")[0] === "localhost") return `this image is built locally: ${build}`;
   if (!repo.includes("/")) return `${runtime} pull ${img}, or if it is built locally: ${build}`;
   return `${runtime} pull ${img}`;
+}
+
+/** Every harness's own `sandbox.image` (a run on that harness uses it instead of `sandbox.image`). Pure.
+ * @param {Pick<import('../types/config.js').Config, 'harnesses'>} cfg @returns {string[]} */
+export function harnessImages(cfg) {
+  /** @type {Set<string>} */
+  const out = new Set();
+  for (const h of Object.values(cfg.harnesses ?? {})) if (h.sandbox?.image) out.add(h.sandbox.image);
+  return [...out];
+}
+
+/** Every image a sandboxed step's services reference, in pipeline order. Pure.
+ * @param {Pick<import('../types/config.js').Config, 'sandbox'|'pipeline'>} cfg @returns {string[]} */
+export function serviceImages(cfg) {
+  const catalog = cfg.sandbox?.services ?? {};
+  /** @type {Set<string>} */
+  const out = new Set();
+  for (const s of cfg.pipeline ?? []) {
+    if (s.manual || !isSandboxed(cfg, s)) continue;
+    for (const n of s.services ?? []) if (Object.hasOwn(catalog, n)) out.add(catalog[n].image);
+  }
+  return [...out];
 }
