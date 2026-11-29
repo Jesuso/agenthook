@@ -39,14 +39,15 @@ function walk(dir, exts) {
 /**
  * True when a `/` at content[i] opens a regex literal rather than division: the last
  * non-whitespace character before it is a punctuation mark that can't end an expression
- * (`(`, `,`, `=`, `:`, `[`, `!`, `&`, `|`, `?`, `{`, `}`, `;`), it's preceded by the `return`
- * keyword, or it's the start of the file.
+ * (`(`, `,`, `=`, `:`, `[`, `!`, `&`, `|`, `?`, `{`, `;`), it's preceded by the `return`
+ * keyword, or it's the start of the file. `}` is excluded: after it a `/` is almost always
+ * division, a JSX self-close (`/>`), or a path inside a nested template.
  */
 function isRegexContext(content, i) {
   let j = i - 1;
   while (j >= 0 && /\s/.test(content[j])) j--;
   if (j < 0) return true;
-  if ("(,=:[!&|?{};".includes(content[j])) return true;
+  if ("(,=:[!&|?{;".includes(content[j])) return true;
   return /\breturn$/.test(content.slice(Math.max(0, j - 5), j + 1));
 }
 
@@ -57,7 +58,9 @@ function isRegexContext(content, i) {
  * string, and the result stays line-aligned with the input (every `\n` is preserved) so a
  * match's line number can be read straight off `out.split("\n")`. Regex literals are blanked
  * like strings so a quote inside one (e.g. `/pipeline step "([^"]*)"/`) never opens a phantom
- * string that swallows a later comment.
+ * string that swallows a later comment. A regex literal can never span a line, so a false
+ * regex start (e.g. after `(` that's actually division or a template) stops at the next
+ * newline rather than scanning ahead for a `/` that may be lines away, in a later comment.
  */
 function commentsOnly(content) {
   let out = "";
@@ -84,7 +87,7 @@ function commentsOnly(content) {
       out += " ";
       i++;
       let inClass = false;
-      while (i < n && (inClass || content[i] !== "/")) {
+      while (i < n && content[i] !== "\n" && (inClass || content[i] !== "/")) {
         if (content[i] === "\\") {
           out += " ";
           i++;
@@ -99,13 +102,13 @@ function commentsOnly(content) {
         out += content[i] === "\n" ? "\n" : " ";
         i++;
       }
-      if (i < n) {
+      if (i < n && content[i] === "/") {
         out += " ";
         i++;
-      }
-      while (i < n && /[a-z]/i.test(content[i])) {
-        out += " ";
-        i++;
+        while (i < n && /[a-z]/i.test(content[i])) {
+          out += " ";
+          i++;
+        }
       }
     } else if (c === "'" || c === '"' || c === "`") {
       const quote = c;
@@ -188,6 +191,30 @@ function collectDeadRefs() {
 test("commentsOnly keeps a comment after a regex literal containing a quote", () => {
   const snippet = [
     'const byId = /pipeline step "([^"]*)"/.exec(e);',
+    "// src/does-not-exist.js",
+  ].join("\n");
+  const scanned = commentsOnly(snippet);
+  assert.deepEqual(findPaths(scanned), [{ line: 2, path: "src/does-not-exist.js" }]);
+});
+
+test("commentsOnly stops a false regex start at its own line, not at a later comment's slash", () => {
+  const snippet = ["foo(/", "b);", "// src/does-not-exist.js"].join("\n");
+  const scanned = commentsOnly(snippet);
+  assert.deepEqual(findPaths(scanned), [{ line: 3, path: "src/does-not-exist.js" }]);
+});
+
+test("commentsOnly keeps a comment after a JSX self-closing tag", () => {
+  const snippet = [
+    'const el = <A b={c} />;',
+    "// src/does-not-exist.js",
+  ].join("\n");
+  const scanned = commentsOnly(snippet);
+  assert.deepEqual(findPaths(scanned), [{ line: 2, path: "src/does-not-exist.js" }]);
+});
+
+test("commentsOnly keeps a comment after a nested template literal", () => {
+  const snippet = [
+    "const cmd = `x ${f(`${d}/v.json`)}`;",
     "// src/does-not-exist.js",
   ].join("\n");
   const scanned = commentsOnly(snippet);
