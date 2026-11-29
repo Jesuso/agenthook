@@ -1,6 +1,6 @@
 // Structural checks for the `harnesses` record and the remote-harness (#689, experimental)
 // refusals a step's resolved harnesses must pass.
-import { DEFAULT_AGENT, REMOTE_AGENTS } from "../../agents/names.js";
+import { DEFAULT_AGENT, REMOTE_AGENTS } from "../../shared/agent-names.js";
 import { isSandboxed } from "../../sandbox/names.js";
 import { harnessesOf } from "../../dispatch/harness.js";
 import { KNOB_ERRORS, envErrors } from "./common.js";

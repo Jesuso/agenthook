@@ -3,9 +3,9 @@
 // test/config-schema.test.js holds it to src/types/ — a typedef key with no entry here (and no
 // NO_FORM reason) fails CI, so a new key can't silently fall out of the forms.
 // Import-free on purpose: the browser bundles it (like src/shared/identity.js and src/shared/contract.js). Its
-// imports, src/agents/names.js and src/sandbox/names.js, are themselves import-free (the
-// registries are Node-side).
-import { AGENT_NAMES, DEFAULT_AGENT } from "../agents/names.js";
+// imports, ./agent-names.js (inside src/shared/) and ../sandbox/names.js, are themselves
+// import-free (the registries are Node-side).
+import { AGENT_NAMES, DEFAULT_AGENT } from "./agent-names.js";
 import { SANDBOX_NAMES, EGRESS_MODES } from "../sandbox/names.js";
 
 /** Step prompt shapes (`Step.kind`). */

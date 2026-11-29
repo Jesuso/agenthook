@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { controlSockPath } from "../paths.js";
-import { AGENT_DEFAULT_BINS } from "../agents/names.js";
+import { AGENT_DEFAULT_BINS } from "../shared/agent-names.js";
 import { pricingErrors } from "../shared/pricing.js";
 import { installDir, registryDir, DEFAULT_PORT, CONFIG_NAME, resolvePath, discoverConfigPath } from "./locations.js";
 import { loadEnv, overlayDotEnv, interpolate } from "./env.js";

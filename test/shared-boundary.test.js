@@ -9,7 +9,7 @@ import { ROOT, importSpecifiers, resolveSpec, walk } from "./_import-helpers.js"
 // runtime live in src/shared/, stay free of Node code, and the browser never reaches into
 // src/ outside it.
 
-const ALLOWED_OUTSIDE = new Set(["src/agents/names.js", "src/sandbox/names.js"]);
+const ALLOWED_OUTSIDE = new Set(["src/sandbox/names.js"]);
 
 /** Rule A: every import in a src/shared/*.js file must resolve inside src/shared/, or be
  * exactly one of ALLOWED_OUTSIDE — no `node:`/bare specifier either. Returns violation
@@ -71,7 +71,7 @@ import "./g.js";
 
 test("resolveSpec: relative specs resolve repo-relative, bare/node: specs are null", () => {
   assert.equal(resolveSpec("src/shared/sensitive.js", "./contract.js"), "src/shared/contract.js");
-  assert.equal(resolveSpec("src/shared/config-schema.js", "../agents/names.js"), "src/agents/names.js");
+  assert.equal(resolveSpec("src/shared/config-schema.js", "../sandbox/names.js"), "src/sandbox/names.js");
   assert.equal(resolveSpec("ui/src/contract.ts", "../../src/shared/contract.js"), "src/shared/contract.js");
   assert.equal(resolveSpec("src/shared/quota.js", "node:fs"), null);
   assert.equal(resolveSpec("src/shared/quota.js", "lodash"), null);
@@ -98,11 +98,18 @@ test("sharedViolations: flags a bare side-effect import (no `from` clause)", () 
   ]);
 });
 
-test("sharedViolations: allows imports within src/shared/ and the two allow-listed name lists", () => {
+test("sharedViolations: allows imports within src/shared/ and the allow-listed name list", () => {
   assert.deepEqual(sharedViolations("src/shared/sensitive.js", `import { X } from "./contract.js";`), []);
   assert.deepEqual(
-    sharedViolations("src/shared/config-schema.js", `import { AGENT_NAMES } from "../agents/names.js";`),
+    sharedViolations("src/shared/config-schema.js", `import { SANDBOX_NAMES } from "../sandbox/names.js";`),
     [],
+  );
+});
+
+test("sharedViolations: flags src/agents/ as outside the allow-list", () => {
+  assert.deepEqual(
+    sharedViolations("src/shared/config-schema.js", `import { AGENT_NAMES } from "../agents/names.js";`),
+    ["src/shared/config-schema.js: ../agents/names.js"],
   );
 });
 
@@ -137,8 +144,8 @@ test("src/shared/*.js: every real file in the tree stays inside the boundary (ru
   assert.deepEqual(violations, []);
 });
 
-test("src/agents/names.js and src/sandbox/names.js stay import-free", () => {
-  for (const file of ["src/agents/names.js", "src/sandbox/names.js"]) {
+test("src/shared/agent-names.js and src/sandbox/names.js stay import-free", () => {
+  for (const file of ["src/shared/agent-names.js", "src/sandbox/names.js"]) {
     const source = fs.readFileSync(path.join(ROOT, file), "utf8");
     assert.deepEqual(importSpecifiers(source), [], `${file} must have no imports`);
   }

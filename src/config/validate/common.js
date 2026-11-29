@@ -1,7 +1,7 @@
 // Shared validation primitives: name/id regexes and checks, the env-var-name checks, the knob
 // format checks a pipeline step and a harness entry share, and the `any`-typed raw-node alias
 // used across validate/*.
-import { AGENT_NAMES } from "../../agents/names.js";
+import { AGENT_NAMES } from "../../shared/agent-names.js";
 
 /** @typedef {any} RawNode */
 

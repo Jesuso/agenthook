@@ -9,7 +9,7 @@ import { quotaErrors } from "../../shared/quota.js";
 import { sinkErrors } from "../../shared/sinks-config.js";
 import { reposErrors } from "../../shared/repos-config.js";
 import { autoMergeErrors } from "../../auto-merge.js";
-import { AGENT_NAMES } from "../../agents/names.js";
+import { AGENT_NAMES } from "../../shared/agent-names.js";
 import { SECRET_FIELDS, isEnvRef } from "../../shared/sensitive.js";
 import { NAME_ERROR, STATE_ID_ERROR, BRANCH_PREFIX_RE, validName, ENV_PATTERN_RE, isAgentName, label } from "./common.js";
 import { harnessesErrors } from "./harnesses.js";

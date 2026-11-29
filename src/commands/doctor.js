@@ -24,7 +24,7 @@ import { registeredProfiles } from "../profile.js";
 import { systemdScopeAvailable, classifyCgroup } from "../respawn.js";
 import { fileURLToPath } from "node:url";
 import { agentFor } from "../agents/index.js";
-import { DEFAULT_AGENT } from "../agents/names.js";
+import { DEFAULT_AGENT } from "../shared/agent-names.js";
 import { hermesSourceHome, hermesProviderInfo } from "../agents/hermes-home.js";
 import { uiBundleState } from "../ui-bundle.js";
 import { isAppAuth, normalizePem, createGithubAuth, mintInstallationToken } from "../github/auth.js";
