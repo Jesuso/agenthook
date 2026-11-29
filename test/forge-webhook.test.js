@@ -5,7 +5,7 @@ import "./_setup.js"; // first: isolate AGENTHOOK_HOME even for single-file `nod
 import test from "node:test";
 import assert from "node:assert/strict";
 import { verifyHubSignature } from "../src/hmac.js";
-import { createGithubForge, refFromBranch, isForgePath, forgeOffer, mergeStepCandidates, forgeBlock } from "../src/forges/github.js";
+import { createGithubForge, refFromBranch, isForgePath, forgeOffer, mergeStepCandidates, forgeBlock, issueRepoForRunToken } from "../src/forges/github.js";
 import { parseGithubRemote } from "../src/github/remote.js";
 import { forge, makeStore, pipeline, sign, ctx, merged } from "./_forge-helpers.js";
 
@@ -67,6 +67,19 @@ test("forgeOffer: non-github tracker with a non-github remote (or none) defaults
   });
   assert.deepEqual(forgeOffer({ trackerType: "jira", remoteUrl: "" }), { defaultYes: false, repository: null });
   assert.deepEqual(forgeOffer(), { defaultYes: false, repository: null });
+});
+
+test("issueRepoForRunToken: a github tracker's repository field scopes the run token", () => {
+  assert.equal(issueRepoForRunToken("github", { repository: "o/issues" }), "o/issues");
+});
+
+test("issueRepoForRunToken: owner+repo alone (no repository field) does not scope the run token", () => {
+  assert.equal(issueRepoForRunToken("github", { owner: "o", repo: "issues" }), null, "no owner/repo fallback — only the literal repository field");
+});
+
+test("issueRepoForRunToken: a non-github tracker never scopes the run token", () => {
+  assert.equal(issueRepoForRunToken("asana", { repository: "o/issues" }), null);
+  assert.equal(issueRepoForRunToken("jira", undefined), null);
 });
 
 test("mergeStepCandidates: only manual step ids, empty for init's generated pipeline", () => {

@@ -100,7 +100,10 @@ export function prClosesIssue({ body, baseRef, defaultBranch }, ref, repository)
 
 /** What `init` should offer for the forge question: default yes when the tracker
  * is already `github` (reuse its repo) or the repo's remote is github.com (parse
- * it); default no (and no repository) otherwise.
+ * it); default no (and no repository) otherwise. Kept as an explicit "github" check
+ * (#892) rather than `trackerCaps().githubAuth` — a `github-projects` board also has
+ * `githubAuth: true`, but its `repository` is only a hint it may span several repos,
+ * never a guarantee the forge should default to reusing it.
  * @param {{trackerType?: string, trackerRepository?: string, remoteUrl?: string}} opts
  * @returns {{defaultYes: boolean, repository: string|null}} */
 export function forgeOffer({ trackerType, trackerRepository, remoteUrl } = {}) {
@@ -140,6 +143,16 @@ export const isForgePath = (pathname) => pathname === FORGE_PATH || pathname ===
 export const GITHUB_FORGE_AGENT_ENV = /** @type {string[]} */ (["GH_TOKEN", "GITHUB_TOKEN"]);
 /** What a sandboxed run needs to push and run `gh`: git over HTTPS, the API, release/asset uploads and raw content. */
 export const githubForgeEgressHosts = () => ["github.com", "api.github.com", "uploads.github.com", "*.githubusercontent.com"];
+
+/** The issue repo to fall back to for run-token scoping (#474) when the task URL itself isn't a
+ * GitHub issue/PR URL: the tracker's literal `repository` field only — never
+ * `trackerCaps().repository`'s owner/repo fallback, which a `github-projects` board also gets but
+ * whose `repository` is only a hint it may not even live in; scoping a token to an inferred repo
+ * the issue may not be in would widen the run's access beyond what the issue needs (#892).
+ * @param {string} provider @param {{repository?: string}|undefined} tracker @returns {string|null} */
+export function issueRepoForRunToken(provider, tracker) {
+  return trackerCaps(provider).githubAuth ? (tracker?.repository ?? null) : null;
+}
 
 /** @type {import('../types/forge.js').ForgeFactory} */
 export function createGithubForge(cfg, store, /** @type {{publishGitTimeoutMs?: number}|undefined} */ opts = {}) {
@@ -329,7 +342,7 @@ export function createGithubForge(cfg, store, /** @type {{publishGitTimeoutMs?: 
   // checkout's `origin` (else this forge's repository); the issue repo the task URL's (else a
   // GitHub tracker's repository).
   const forgeRepo = owner && repo ? `${owner}/${repo}` : null;
-  const trackerRepo = trackerCaps(cfg.provider).repository(cfg.tracker);
+  const trackerRepo = issueRepoForRunToken(cfg.provider, cfg.tracker);
   const runCredentials = githubRunCredentials(fc, cfg, { codeRepo: (p) => parseGithubRemote(originUrl(p)) ?? forgeRepo, issueRepo: trackerRepo });
 
   // --- Outbox publishing (#825) — hub-side, under the forge's own credentials: a remote

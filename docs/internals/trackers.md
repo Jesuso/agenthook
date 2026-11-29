@@ -7,7 +7,7 @@ metadata keyed like `TRACKERS`, available from config alone without building a l
 null), `needsToken` (false only for the local board), `githubAuth` (true for github and
 github-projects — GitHub App auth and per-run App tokens, #474). A branch that needs a narrower
 or different distinction than those three may still check the name directly — see the comments
-at `src/forges/github.js` (`issueRepo`) and `src/commands/doctor.js` (`forgeLints`).
+at `src/forges/github.js` (`issueRepo`, `forgeOffer`) and `src/commands/doctor.js` (`forgeLints`).
 
 - **Asana** — every webhook carries its own `X-Hook-Secret` established by a handshake POST, so
   secrets are keyed by request path. One project webhook (path `/mytasks`) with filters
