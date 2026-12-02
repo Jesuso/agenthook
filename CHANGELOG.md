@@ -13,6 +13,14 @@ All notable changes to this project are documented here. The format is based on
   public DNS resolvers before returning it; if public DNS itself is unreachable (e.g. outbound DNS
   blocked by a firewall) for 3 probes in a row, it logs a warning and settles anyway instead of
   failing boot over an unrelated network policy (#917).
+- Fix: crash recovery failed every step whose orphaned run (the receiver died mid-step, the agent
+  kept going) had already written its own valid verdict — the task was bounced to the failure
+  lane even when the work was actually done. On the next boot, a `running.json` survivor whose
+  verdict file is fresh (written after the run started), complete, and safe to trust (the pid is
+  dead, and a sandboxed run's container wasn't itself reaped unseen) now applies through the
+  normal post-exit path instead, tagged `verdictSource: "recovered"`. Anything less certain —
+  stale/missing/unparseable verdict, a live pid, an ssh/remote run, an unverified sandboxed run —
+  still fails as "interrupted by restart", unchanged (#919).
 - Fix: a missing configured standing-instructions file (a step's or a repo's `instructionsFile`,
   or an explicitly-set top-level `instructionsFile`) made the step run with an empty standing-
   instructions prefix instead of warning anyone — dangerous for a review step, since a reviewer

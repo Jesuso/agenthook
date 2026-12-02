@@ -62,11 +62,12 @@ function restoreQueued({ cfg, store, queue, emit }, runningRefs) {
  *   shutdown: (signal: string) => unknown,
  *   reconcileOnBoot: boolean,
  *   retry?: {sleep?: (ms: number, signal?: AbortSignal) => Promise<void>, delays?: {transient?: (attempt: number) => number, notFound?: number[]}},
+ *   recover?: (ref: string, info: import('../types/state.js').RunningInfo, verdictFile: string) => Promise<unknown>,
  * }} deps
  * @returns {() => Promise<void>}
  */
 export function createServe(deps) {
-  const { cfg, state, store, adapter, forge, ingress, sandbox, heartbeat, puller, quotaPacer, emit, intake, releaseOverlap, startedAt, restart, decommission, ops, shutdown, reconcileOnBoot, retry = {} } = deps;
+  const { cfg, state, store, adapter, forge, ingress, sandbox, heartbeat, puller, quotaPacer, emit, intake, releaseOverlap, startedAt, restart, decommission, ops, shutdown, reconcileOnBoot, retry = {}, recover } = deps;
   // Engine passes its own (shared with dispatch); a caller that only sets `sandbox` (tests) gets
   // an equivalent one built on the fly — same reap() either way.
   const executors = deps.executors ?? createExecutors({ cfg, sandbox, spawnPaths: undefined });
@@ -183,16 +184,21 @@ export function createServe(deps) {
       // A run that outlived a killed receiver keeps editing its worktree (and could write a
       // verdict for a run the board shows as failed): remove it before failing its record.
       // Best-effort — the runs fail below either way, and a later reap finishes the job.
+      // The result itself (or `null` on no sandbox / a failed reap) feeds recoverInterrupted
+      // below (#919): a sandboxed run's own verdict is only ever trusted once this ran clean.
+      /** @type {import('../dispatch/recover.js').ReapResult|null} */
+      let sandboxReap = null;
       if (executors.sandbox?.reap) {
         try {
-          const reaped = await executors.sandbox.reap();
-          if (reaped.containers.length || reaped.networks.length) {
-            const left = reaped.runs.length ? `run ${reaped.runs.join(", ")}` : "a previous run";
-            console.log(`[recover] reaped ${reaped.containers.length} container(s), ${reaped.networks.length} network(s) left by ${left}`);
-            emit("sandbox_reaped", "", "", { containers: reaped.containers.length, networks: reaped.networks.length, runs: reaped.runs });
+          sandboxReap = await executors.sandbox.reap();
+          if (sandboxReap.containers.length || sandboxReap.networks.length) {
+            const left = sandboxReap.runs.length ? `run ${sandboxReap.runs.join(", ")}` : "a previous run";
+            console.log(`[recover] reaped ${sandboxReap.containers.length} container(s), ${sandboxReap.networks.length} network(s) left by ${left}`);
+            emit("sandbox_reaped", "", "", { containers: sandboxReap.containers.length, networks: sandboxReap.networks.length, runs: sandboxReap.runs });
           }
         } catch (e) {
           console.error("[recover] sandbox reap failed (continuing):", e.message);
+          sandboxReap = null;
         }
       }
       // Likewise for every remote harness (#689): a run that outlived a killed receiver keeps
@@ -210,7 +216,12 @@ export function createServe(deps) {
       }
       // Self-heal from LOCAL state only (no board poll — see recoverInterrupted).
       const runningRefs = Object.keys(store.listRunning());
-      await recoverInterrupted(store, adapter, emit, releaseOverlap, { cfg, forge });
+      await recoverInterrupted(store, adapter, emit, releaseOverlap, { cfg, forge }, {
+        reap: sandboxReap,
+        recover,
+        hasSandbox: !!sandbox,
+        hasSsh: !!(executors.ssh && Object.keys(executors.ssh).length),
+      });
       restoreQueued(deps, runningRefs);
       // Queue-stage pull into any free slots (opt-in; no-op without a queue key).
       await puller.pull();

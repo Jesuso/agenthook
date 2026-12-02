@@ -476,6 +476,10 @@ export function createContainerSandbox(cfg, { runtime, run = execRun, uid, gid, 
       // failure) has no label and is simply skipped — it still gets reaped below.
       /** @type {Set<string>} */
       const runs = new Set();
+      // #919: a container whose labels couldn't be read (a predating container, or the inspect
+      // call itself failing) is counted here — crash recovery must not trust a sandboxed run's
+      // verdict when this is non-zero, since one of these could be the very run it's checking.
+      let unattributed = 0;
       if (names.length) {
         const inspect = await run(
           bin,
@@ -484,9 +488,13 @@ export function createContainerSandbox(cfg, { runtime, run = execRun, uid, gid, 
         ).catch((e) => ({ code: 1, stdout: "", stderr: e.message }));
         if (inspect.code === 0) {
           for (const line of inspect.stdout.split("\n")) {
+            if (!line.trim()) continue;
             const [, ref, step] = line.split("\t");
             if (ref && step) runs.add(`${ref}/${step}`);
+            else unattributed++;
           }
+        } else {
+          unattributed = names.length;
         }
       }
       if (names.length) {
@@ -504,7 +512,7 @@ export function createContainerSandbox(cfg, { runtime, run = execRun, uid, gid, 
       // Every run's container is gone now, so every per-run HOME / egress dir left behind is an orphan.
       fs.rmSync(homes, { recursive: true, force: true });
       fs.rmSync(egressDirs, { recursive: true, force: true });
-      return { containers: names, networks: netIds, runs: [...runs] };
+      return { containers: names, networks: netIds, runs: [...runs], unattributed };
     },
   };
 

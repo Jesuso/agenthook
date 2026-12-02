@@ -72,9 +72,12 @@
  * @property {() => {name: string, home: string}} describe  `home` = the container's HOME
  * @property {() => Promise<{ok: true} | {ok: false, reason: string}>} check  runtime reachable + image present
  * @property {(o: {runId: string, ref: string, stepId: string, bin: string, args: string[], env: Record<string, string>, cwd: string, mounts: SandboxMount[], step: Step, egress?: SandboxEgress, image?: string, files?: {dst: string, content: string, mode?: number}[]}) => Promise<SandboxRun>} wrap  `egress` absent = open (the runtime's default network); `image` = the run's harness image (absent = the profile's); `files` are written into the per-run HOME (see Sandbox's `sandbox` hook on AgentAdapter)
- * @property {() => Promise<{containers: string[], networks: string[], runs: string[]}>} reap  force-remove every container
+ * @property {() => Promise<{containers: string[], networks: string[], runs: string[], unattributed: number}>} reap  force-remove every container
  *   and network labelled with this profile; `runs` is the distinct `"<ref>/<step>"` values read from the removed
- *   containers' `agenthook.ref`/`agenthook.step` labels (best-effort — a container with neither label is omitted)
+ *   containers' `agenthook.ref`/`agenthook.step` labels (best-effort — a container with neither label is omitted);
+ *   `unattributed` (#919) counts reaped containers whose labels could not be read at all (an inspect failure) —
+ *   crash recovery treats a non-zero count as "a container may have been cut short unseen" and never applies a
+ *   sandboxed run's verdict when it's above zero
  */
 
 /** A factory `(cfg, opts?) => Sandbox`; `run` replaces the CLI runner in tests. `defaultImage`
@@ -124,7 +127,7 @@
  *   opencode's `OPENCODE_CONFIG`) — added to the worker env allowlist by name, never scanned as a
  *   prefix off `env` itself, so no hub-side env value with a matching name crosses just because
  *   it's present on the hub.
- * @property {() => Promise<{containers: string[], networks: string[], runs: string[]}>} [reap]  force-remove anything this executor left running (sandbox: containers/networks; ssh: remote pgids, worktrees and exports under every run's harness `workDir`, #690)
+ * @property {() => Promise<{containers: string[], networks: string[], runs: string[], unattributed: number}>} [reap]  force-remove anything this executor left running (sandbox: containers/networks; ssh: remote pgids, worktrees and exports under every run's harness `workDir`, #690)
  */
 
 export {};

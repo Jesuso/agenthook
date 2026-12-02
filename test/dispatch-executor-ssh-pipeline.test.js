@@ -255,7 +255,7 @@ test("ssh executor reap() (#690): removes leftover worktree/export dirs and prun
     fs.mkdirSync(wtDir, { recursive: true });
     fs.mkdirSync(exportDir, { recursive: true });
     const reaped = await executor.reap();
-    assert.deepEqual(reaped, { containers: [], networks: [], runs: [] });
+    assert.deepEqual(reaped, { containers: [], networks: [], runs: [], unattributed: 0 });
     assert.ok(!fs.existsSync(wtDir));
     assert.ok(!fs.existsSync(exportDir));
   } finally {
