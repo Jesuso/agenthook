@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { preRunGates } from "../src/dispatch/run-gates.js";
+import { missingInstructions } from "../src/dispatch/prompt.js";
 import { createStore } from "../src/store/index.js";
 import { tmpDir } from "./_dispatch-helpers.js";
 
@@ -208,4 +209,35 @@ test("preRunGates: an owner @agent resume (trigger: dedupKey) is still held whil
   const result = await preRunGates(d, resumeJob, step, task);
   assert.deepEqual(result, { done: { kind: "pipeline", ref: "42", name: "t", url: "u", code: 0 } });
   assert.ok(store.getHeld("42"), "held even though trigger: bypasses the blocker gate");
+});
+
+// --- missingInstructions (src/dispatch/prompt.js) ---
+
+test("missingInstructions: reports repo scope only when repo.instructionsFile is set and missing", async () => {
+  const dir = tmpDir();
+  const missing = path.join(dir, "repo.md");
+  const cfg = { instructionsFile: path.join(dir, "default.md"), instructionsFileSet: false };
+  assert.deepEqual(missingInstructions(cfg, {}, { id: "r", path: "/x", instructionsFile: missing }), [{ path: missing, scope: "repo" }]);
+  assert.deepEqual(missingInstructions(cfg, {}, { id: "r", path: "/x" }), []);
+});
+
+test("missingInstructions: a step.instructionsFile short-circuits the default", async () => {
+  const dir = tmpDir();
+  const missingStep = path.join(dir, "step.md");
+  const cfg = { instructionsFile: path.join(dir, "default-also-missing.md"), instructionsFileSet: true };
+  assert.deepEqual(missingInstructions(cfg, { id: "code", instructionsFile: missingStep }, { id: "r", path: "/x" }), [{ path: missingStep, scope: "step" }]);
+});
+
+test("missingInstructions: the default only counts when cfg.instructionsFileSet", async () => {
+  const dir = tmpDir();
+  const missingDefault = path.join(dir, "default.md");
+  assert.deepEqual(missingInstructions({ instructionsFile: missingDefault, instructionsFileSet: true }, {}, { id: "r", path: "/x" }), [{ path: missingDefault, scope: "default" }]);
+  assert.deepEqual(missingInstructions({ instructionsFile: missingDefault, instructionsFileSet: false }, {}, { id: "r", path: "/x" }), []);
+});
+
+test("missingInstructions: an existing, even empty, file is never missing", async () => {
+  const dir = tmpDir();
+  const file = path.join(dir, "ok.md");
+  fs.writeFileSync(file, "");
+  assert.deepEqual(missingInstructions({ instructionsFile: file, instructionsFileSet: true }, {}, { id: "r", path: "/x" }), []);
 });
