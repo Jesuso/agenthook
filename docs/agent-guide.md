@@ -285,7 +285,11 @@ published — a human reviews the CI change (the `blocked` event's `harness` fie
 names the worker) and pushes it themselves, then `release {ref}`. When the `why` says the change
 `include[s] a merge that brings in changes to …`, the hit came in through a merge of the base
 branch, not the run's own work — the fix is rebasing the run's branch on the updated base, not
-deleting anything the agent wrote.
+deleting anything the agent wrote. A `why` of `instructions file missing for step "<id>": <path>`
+(or `repo "<id>" instructions file: <path>`) means a configured standing-instructions file — the
+step's, a repo's, or an explicitly-set top-level default — doesn't exist; no agent ran. This is a
+config fix, not a retry: create the file (or point `instructionsFile` at the right path), then
+`release {ref}` — `run {ref, force:true}` just hits the same hold again.
 
 **A task failed** (`failed` event). `reason` is clipped; `runs {ref, tail}` has the real error.
 Decide: transient (re-enter with `run {ref, force:true}`), needs a fix elsewhere, or needs a human.

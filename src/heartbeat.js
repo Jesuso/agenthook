@@ -83,7 +83,14 @@ export function instructionTargets(cfg) {
  * @param {import('./types/config.js').Config} cfg
  */
 export function warnMissingInstructions(cfg) {
-  for (const t of instructionTargets(cfg)) {
+  /** @type {ReturnType<typeof instructionTargets>} */
+  let targets;
+  try {
+    targets = instructionTargets(cfg);
+  } catch {
+    return; // a hand-built cfg (e.g. a test fixture) missing instructionsFile — never throw
+  }
+  for (const t of targets) {
     if (t.scope === "soul") continue;
     if (t.scope === "default" && !cfg.instructionsFileSet) continue;
     try {
