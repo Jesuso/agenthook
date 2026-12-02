@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+- Fix: `start` with the native cloudflared ingress in quick-tunnel mode could fail boot: `up()`
+  returned the new `*.trycloudflare.com` URL as soon as the tunnel connected, before the hostname
+  resolved on the public internet, so the tracker's webhook handshake failed and boot treated it
+  as fatal. `up()` now waits, within the same startup timeout, until the hostname resolves against
+  public DNS resolvers before returning it; if public DNS itself is unreachable (e.g. outbound DNS
+  blocked by a firewall) for 3 probes in a row, it logs a warning and settles anyway instead of
+  failing boot over an unrelated network policy (#917).
 - Fix: a missing configured standing-instructions file (a step's or a repo's `instructionsFile`,
   or an explicitly-set top-level `instructionsFile`) made the step run with an empty standing-
   instructions prefix instead of warning anyone — dangerous for a review step, since a reviewer

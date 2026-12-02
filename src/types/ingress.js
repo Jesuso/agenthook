@@ -45,8 +45,10 @@
 
 /** A factory `(cfg) => Ingress`. `timeoutMs` bounds a managed tunnel's startup (cloudflared) or each
  * CLI call (tailscale); `run` replaces tailscale's execFile; `has` replaces the PATH probe `checks()`
- * uses. All three for tests.
- * @typedef {(cfg: Config, opts?: { timeoutMs?: number, run?: IngressRun, has?: (bin: string) => boolean }) => Ingress} IngressFactory */
+ * uses; `resolves` replaces cloudflared's public-DNS probe for a quick tunnel's hostname, polled
+ * every `probeIntervalMs` until it resolves, a run of consecutive "unreachable" answers gives up
+ * on verification, or the startup timeout fires. All for tests.
+ * @typedef {(cfg: Config, opts?: { timeoutMs?: number, run?: IngressRun, has?: (bin: string) => boolean, resolves?: (hostname: string) => Promise<'resolved'|'not-yet'|'unreachable'>, probeIntervalMs?: number }) => Ingress} IngressFactory */
 /** Runs one CLI call; a non-zero exit resolves with its `code`, a spawn failure rejects. `env`
  * is set over the runner's own env (a `-e NAME` then reads its value from there, never argv).
  * @typedef {(bin: string, args: string[], opts: { timeoutMs: number, env?: Record<string, string> }) => Promise<{ code: number|null, stdout: string, stderr: string }>} IngressRun */
