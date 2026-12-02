@@ -392,7 +392,7 @@ export function createEngine(cfg, { reconcileOnBoot = false } = {}) {
 
   const serve = createServe({
     cfg, state, store, adapter, forge, ingress, sandbox, executors, heartbeat, queue, puller, quotaPacer: quotaController, emit, intake, releaseOverlap, startedAt,
-    restart: restarter.request, decommission: decommissioner.request, ops, shutdown, reconcileOnBoot,
+    restart: restarter.request, decommission: decommissioner.request, ops, shutdown, reconcileOnBoot, recover: runClaude.recover,
   });
 
   return { serve, shutdown, requestRestart: restarter.request, requestDecommission: decommissioner.request, store, adapter, forge, ingress };

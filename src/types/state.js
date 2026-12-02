@@ -9,7 +9,7 @@
  * @property {string} run           the run log basename (matches a `runs` row's `run`)
  * @property {string} at            ISO time the run finished
  * @property {string} [headSha]     forge.autoMerge tier step only: the PR head when the run started (what it judged)
- * @property {'agent'|'repaired'|'deduced'} [verdictSource]  where the outcome came from (#680): a verdict file the agent wrote, the #677 repair turn's, or deduced from commits; absent for a receiver-forced verdict or the `requireVerdict:false` assumed-advance
+ * @property {'agent'|'repaired'|'deduced'|'recovered'} [verdictSource]  where the outcome came from (#680): a verdict file the agent wrote, the #677 repair turn's, deduced from commits, or (#919) an orphaned run's own verdict applied on the next boot; absent for a receiver-forced verdict or the `requireVerdict:false` assumed-advance
  * @property {'pass'|'fail'} [gate]  the step's `gate` (#710) result, when one ran; absent when the step has no gate or it never ran (no advance to veto)
  */
 
@@ -29,6 +29,7 @@
  * @property {string|null} [harness] the harness the run was routed to (null = the step has none)
  * @property {string} [agent]        the agent adapter the run spawned (after the step's and the harness's `agent`)
  * @property {string} [host]         the worker host this run is on, for a remote harness (#691; the ssh executor)
+ * @property {string} [executor]     which launcher ran it — `"host"`|`"sandbox"`|`"ssh"` (#919; absent on a record written before this field existed)
  */
 
 /** Durable per-ref display metadata (refmeta.json). Never cleared: `status`/`events`

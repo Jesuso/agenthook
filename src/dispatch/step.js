@@ -199,7 +199,7 @@ export function createStep(ctx) {
     // A remote run (#691) carries the worker host too, for `tick`/`status` — the agent itself
     // runs there, not on the hub.
     const remoteHost = executor.name === "ssh" && harness ? cfg.harnesses?.[harness]?.remote?.host : undefined;
-    const baseRunning = { stepId: step.id, startedAt, worktree: cwd, model: model ?? null, harness, agent: agent.describe().name, ...(ctxMax !== null ? { ctxMax } : {}), ...(remoteHost ? { host: remoteHost } : {}) };
+    const baseRunning = { stepId: step.id, startedAt, worktree: cwd, model: model ?? null, harness, agent: agent.describe().name, executor: executor.name, ...(ctxMax !== null ? { ctxMax } : {}), ...(remoteHost ? { host: remoteHost } : {}) };
     // `harness` rides on run_start/run_end only for a profile that has harnesses.
     const harnessField = cfg.harnesses ? { harness } : {};
     // A new agent run means any PR state learned earlier (closed, merged) no longer stands —
