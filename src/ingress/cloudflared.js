@@ -11,11 +11,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
+import { Resolver } from "node:dns/promises";
 import { onPath } from "../exec.js";
 
 const BUF_MAX = 64 * 1024; // keep only the recent output: enough to parse + report a tail
 const TAIL_LINES = 20;
 const KILL_GRACE_MS = 5000;
+const UNREACHABLE_LIMIT = 3; // consecutive "unreachable" probes before giving up on DNS verification
 
 const INSTALL_HINT = [
   "Install cloudflared:",
@@ -38,6 +40,31 @@ export function quickUrlFromLog(text) {
  * tracker's handshake hits it during webhook registration. @param {string} text */
 export function connectedFromLog(text) {
   return /Registered tunnel connection/.test(text);
+}
+
+// Explicit public resolvers: a quick tunnel's hostname is brand new, and the system resolver
+// (or dns.lookup) can negatively cache a too-early lookup locally and upstream, so retries on it
+// would never see the record appear.
+const PUBLIC_DNS_SERVERS = ["1.1.1.1", "8.8.8.8"];
+
+// A resolver that actually answered "no such record" (it reached a public DNS server, which just
+// doesn't have the record yet) — as opposed to never getting a reply at all.
+const NO_RECORD_YET_CODES = new Set(["ENOTFOUND", "ENODATA"]);
+
+/** Probes whether `hostname` resolves on the public internet, queried directly against public
+ * resolvers (never the system resolver, never `dns.lookup`) so an early miss isn't cached against
+ * us. Three-valued so a blocked-outbound-DNS network can't be mistaken for "no record yet":
+ * `"resolved"` — at least one A/AAAA record came back; `"not-yet"` — a resolver answered but has
+ * no record yet (ENOTFOUND/ENODATA/empty); `"unreachable"` — no resolver answered at all
+ * (ETIMEOUT, ECONNREFUSED, or any other network-level error) on every query. Never throws.
+ * @param {string} hostname @returns {Promise<'resolved'|'not-yet'|'unreachable'>} */
+export async function publicHostResolves(hostname) {
+  const resolver = new Resolver({ timeout: 2000, tries: 1 });
+  resolver.setServers(PUBLIC_DNS_SERVERS);
+  const results = await Promise.allSettled([resolver.resolve4(hostname), resolver.resolve6(hostname)]);
+  if (results.some((r) => r.status === "fulfilled" && r.value.length > 0)) return "resolved";
+  const answered = results.some((r) => r.status === "rejected" && NO_RECORD_YET_CODES.has(/** @type {NodeJS.ErrnoException} */ (r.reason)?.code ?? ""));
+  return answered ? "not-yet" : "unreachable";
 }
 
 /** `https://hook.example.com/` → `hook.example.com`. @param {string|undefined} h */
@@ -85,7 +112,7 @@ async function stop(proc) {
 
 /** `timeoutMs` (default 30s) bounds startup; tests shorten it. Not a config key.
  * @type {import('../types/ingress.js').IngressFactory} */
-export function createCloudflaredIngress(cfg, { timeoutMs = 30_000, has = onPath } = {}) {
+export function createCloudflaredIngress(cfg, { timeoutMs = 30_000, has = onPath, resolves = publicHostResolves, probeIntervalMs = 1500 } = {}) {
   const opts = cfg.ingress || { type: "cloudflared" };
   const tunnel = opts.tunnel || "";
   const hostname = bareHostname(opts.hostname);
@@ -161,16 +188,63 @@ export function createCloudflaredIngress(cfg, { timeoutMs = 30_000, has = onPath
           else resolve(/** @type {{ url: string }} */ (val));
         };
 
+        let probing = false; // guards the quick-mode probe loop against starting more than once
+        let connected = false; // true once an edge connection registered (quick mode, pre-probe)
+
+        // Quick mode only: once connected and the hostname is known, poll public DNS until it
+        // resolves before settling. The startup timer below still bounds this whole wait. If
+        // public DNS itself is unreachable (e.g. outbound DNS blocked by a firewall) for
+        // UNREACHABLE_LIMIT probes in a row, give up on verifying and settle anyway — that is
+        // the pre-fix behavior, and failing boot over an unrelated network policy is worse than
+        // occasionally racing the hostname.
+        /** @param {string} host */
+        const startProbe = async (host) => {
+          if (probing) return;
+          probing = true;
+          let consecutiveUnreachable = 0;
+          while (!settled) {
+            /** @type {'resolved'|'not-yet'|'unreachable'} */
+            let result = "unreachable";
+            try {
+              result = await resolves(host);
+            } catch {
+              result = "unreachable";
+            }
+            if (settled) return;
+            if (result === "resolved") {
+              console.log(`[cloudflared] quick tunnel up: ${url} -> ${target}`);
+              settle(null, { url: /** @type {string} */ (url) });
+              return;
+            }
+            if (result === "unreachable") {
+              consecutiveUnreachable += 1;
+              if (consecutiveUnreachable >= UNREACHABLE_LIMIT) {
+                console.warn(`[cloudflared] public DNS unreachable; could not verify ${host} resolves. Proceeding with ${url} -> ${target}.`);
+                settle(null, { url: /** @type {string} */ (url) });
+                return;
+              }
+            } else {
+              consecutiveUnreachable = 0;
+            }
+            await new Promise((r) => setTimeout(r, probeIntervalMs));
+          }
+        };
+
         /** @param {Buffer|string} c */
         const onData = (c) => {
           log.write(c);
           buf = (buf + c).slice(-BUF_MAX);
           if (!named) url ??= quickUrlFromLog(buf);
           if (settled || !connectedFromLog(buf)) return;
-          if (named) url = `https://${hostname}`;
+          if (named) {
+            url = `https://${hostname}`;
+            console.log(`[cloudflared] ${mode} up: ${url} -> ${target}`);
+            settle(null, { url });
+            return;
+          }
           if (!url) return;
-          console.log(`[cloudflared] ${mode} up: ${url} -> ${target}`);
-          settle(null, { url });
+          connected = true;
+          startProbe(bareHostname(url));
         };
         proc.stdout?.on("data", onData);
         proc.stderr?.on("data", onData);
@@ -201,7 +275,12 @@ export function createCloudflaredIngress(cfg, { timeoutMs = 30_000, has = onPath
           stopping = true;
           await stop(proc);
           if (child === proc) child = null;
-          reject(new Error(`cloudflared (${mode}, port ${port}): no tunnel connection after ${Math.round(timeoutMs / 1000)}s. See ${logPath}. Last log lines:\n${tail(buf)}`));
+          const secs = Math.round(timeoutMs / 1000);
+          const msg =
+            connected && url
+              ? `cloudflared (quick tunnel, port ${port}): connected, but the public hostname ${bareHostname(url)} never resolved after ${secs}s. See ${logPath}. Last log lines:\n${tail(buf)}`
+              : `cloudflared (${mode}, port ${port}): no tunnel connection after ${secs}s. See ${logPath}. Last log lines:\n${tail(buf)}`;
+          reject(new Error(msg));
         }, timeoutMs);
       });
     },
