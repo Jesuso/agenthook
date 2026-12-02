@@ -6,6 +6,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { parseVerdict, guardSandboxVerdict, isNoValidVerdict } from "./verdict.js";
+import { findStep } from "../pipeline.js";
 
 /**
  * @typedef {object} ReapResult
@@ -21,10 +22,10 @@ import { parseVerdict, guardSandboxVerdict, isNoValidVerdict } from "./verdict.j
  * one that doesn't returns `{reason}` instead of `{verdict, file}`.
  * @param {import('../types/state.js').RunningInfo} info
  * @param {string} ref
- * @param {{dataDir: string, reap: ReapResult|null, isAlive: (pid: number) => boolean, hasSandbox: boolean, hasSsh: boolean}} o
+ * @param {{dataDir: string, reap: ReapResult|null, isAlive: (pid: number) => boolean, hasSandbox: boolean, hasSsh: boolean, cfg?: import('../types/config.js').Config}} o
  * @returns {{verdict: import('../types/pipeline.js').Verdict, file: string}|{reason: string}}
  */
-export function recoverableVerdict(info, ref, { dataDir, reap, isAlive, hasSandbox, hasSsh }) {
+export function recoverableVerdict(info, ref, { dataDir, reap, isAlive, hasSandbox, hasSsh, cfg }) {
   if (!info.pid) return { reason: "no pid recorded" };
   if (isAlive(info.pid)) return { reason: "pid still alive" };
 
@@ -67,5 +68,12 @@ export function recoverableVerdict(info, ref, { dataDir, reap, isAlive, hasSandb
   }
   const verdict = parseVerdict(0, text, { requireVerdict: true });
   if (isNoValidVerdict(verdict)) return { reason: "unparseable or invalid-outcome verdict" };
+  // #710: a clean exit's "advance" is normally vetoed by the step's gate (e.g. `npm test`)
+  // before it ever reaches finishStep. A recovered run never runs that gate (no worktree/CI
+  // invocation to redo blind), so an "advance" verdict on a gated step cannot be trusted here —
+  // only fail/hold/changes, which never reach the gate on a normal exit either, can apply.
+  if (verdict.outcome === "advance" && cfg && findStep(cfg, info.stepId)?.gate) {
+    return { reason: "step has a gate — not run for a recovered verdict" };
+  }
   return { verdict, file };
 }

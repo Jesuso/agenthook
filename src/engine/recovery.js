@@ -99,7 +99,7 @@ export async function recoverInterrupted(store, adapter, emit, releaseOverlap, a
   for (const ref of refs) {
     const info = running[ref];
     const { stepId } = info;
-    const gate = recoverableVerdict(info, ref, { dataDir: am.cfg?.dataDir ?? "", reap, isAlive: isAliveFn, hasSandbox, hasSsh });
+    const gate = recoverableVerdict(info, ref, { dataDir: am.cfg?.dataDir ?? "", reap, isAlive: isAliveFn, hasSandbox, hasSsh, cfg: am.cfg });
     let applied = false;
     if ("verdict" in gate && recover) {
       try {

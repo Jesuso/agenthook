@@ -202,3 +202,59 @@ test("recoverInterrupted: without a recover hook, an otherwise-recoverable run s
   await recoverSilently(h.store, h.adapter, () => {}, undefined, { cfg: h.cfg }, { isAlive: () => false });
   assert.deepEqual(h.advanced.map((a) => a.verdict.outcome), ["fail"]);
 });
+
+test("recoverInterrupted: never polls the board (listResting is not called)", async () => {
+  const h = harness();
+  const file = verdictPathFor(h.cfg, "code", "42");
+  fs.writeFileSync(file, JSON.stringify({ outcome: "advance" }));
+  h.store.setRunning("42", { stepId: "code", startedAt: ago(60_000), pid: 999999, executor: "host", agent: "claude" });
+  let listRestingCalls = 0;
+  h.adapter.listResting = () => { listRestingCalls++; return []; };
+  await recoverSilently(h.store, h.adapter, () => {}, undefined, { cfg: h.cfg }, { recover: h.run.recover, isAlive: () => false });
+  assert.equal(listRestingCalls, 0);
+});
+
+test("recoverableVerdict: an \"advance\" verdict on a step with a gate is not recoverable — the gate never ran", () => {
+  const dir = tmpDir();
+  const cfg = /** @type {any} */ ({ pipeline: [{ id: "code", gate: "npm test" }] });
+  const file = path.join(dir, "verdicts", "42-code.json");
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify({ outcome: "advance" }));
+  const info = { stepId: "code", startedAt: ago(60_000), pid: 999999, executor: "host" };
+  const gate = recoverableVerdict(info, "42", { dataDir: dir, reap: null, isAlive: () => false, hasSandbox: false, hasSsh: false, cfg });
+  assert.ok("reason" in gate, "expected a reason");
+  assert.match(gate.reason, /gate/);
+});
+
+test("recoverableVerdict: a non-advance verdict on a gated step still recovers — the gate only vetoes advance", () => {
+  const dir = tmpDir();
+  const cfg = /** @type {any} */ ({ pipeline: [{ id: "review", gate: "npm test" }] });
+  const file = path.join(dir, "verdicts", "42-review.json");
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify({ outcome: "hold", reason: "needs a human" }));
+  const info = { stepId: "review", startedAt: ago(60_000), pid: 999999, executor: "host" };
+  const gate = recoverableVerdict(info, "42", { dataDir: dir, reap: null, isAlive: () => false, hasSandbox: false, hasSsh: false, cfg });
+  assert.ok("verdict" in gate, /** @type {any} */ (gate).reason);
+  assert.equal(gate.verdict.outcome, "hold");
+});
+
+test("recoverableVerdict: a pre-#919 record (no executor) with a sandbox in the profile is not recoverable", () => {
+  const dir = tmpDir();
+  const file = path.join(dir, "verdicts", "42-code.json");
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify({ outcome: "advance" }));
+  const info = { stepId: "code", startedAt: ago(60_000), pid: 999999 }; // no `executor` field
+  const gate = recoverableVerdict(info, "42", { dataDir: dir, reap: null, isAlive: () => false, hasSandbox: true, hasSsh: false });
+  assert.ok("reason" in gate, "expected a reason");
+});
+
+test("recoverableVerdict: a pre-#919 record (no executor) with neither sandbox nor ssh in the profile recovers as a host run", () => {
+  const dir = tmpDir();
+  const file = path.join(dir, "verdicts", "42-code.json");
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify({ outcome: "advance" }));
+  const info = { stepId: "code", startedAt: ago(60_000), pid: 999999 }; // no `executor` field
+  const gate = recoverableVerdict(info, "42", { dataDir: dir, reap: null, isAlive: () => false, hasSandbox: false, hasSsh: false });
+  assert.ok("verdict" in gate, /** @type {any} */ (gate).reason);
+  assert.equal(gate.verdict.outcome, "advance");
+});
