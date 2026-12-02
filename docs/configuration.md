@@ -12,7 +12,9 @@ Set by `ingress.type` in the config; the server owns its lifecycle (brings the t
   - **quick** (leave `tunnel` / `hostname` blank) — no Cloudflare account; a
     `https://<random>.trycloudflare.com` URL that rotates each boot (scrub + re-register on every
     `start`, like ngrok). Quick tunnels refuse to start when `~/.cloudflared/config.yml` exists —
-    move it aside or use a named tunnel.
+    move it aside or use a named tunnel. Because the hostname is brand new each boot, `up()`
+    doesn't return it until it's queried against public DNS resolvers and actually resolves, so the
+    tracker's webhook handshake doesn't hit it too early — bounded by the same startup timeout.
   - **named** (`ingress.tunnel` = tunnel name or UUID, `ingress.hostname` = its public hostname) —
     a stable `https://<hostname>`, so no re-register churn. Creating the tunnel and its DNS route is
     yours to do once:

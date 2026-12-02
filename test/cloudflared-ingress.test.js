@@ -8,6 +8,9 @@ import { spawn } from "node:child_process";
 import { createCloudflaredIngress, quickUrlFromLog, connectedFromLog, bareHostname } from "../src/ingress/cloudflared.js";
 import { createIngress } from "../src/ingress/index.js";
 
+// Injected in place of the real public-DNS probe: quick-mode tests must never touch the network.
+const resolvesTrue = async () => true;
+
 // A real quick-tunnel start (cloudflared 2024.x logs to stderr).
 const QUICK_LOG = `2024-06-01T10:00:00Z INF Thank you for trying Cloudflare Tunnel. Doing so, without a Cloudflare account, is a quick way to experiment and try it out. However, be aware that these account-less Tunnels have no uptime guarantee, are subject to the Cloudflare Online Services Terms of Use (https://www.cloudflare.com/website-terms/), and Cloudflare reserves the right to investigate your use of Tunnels for violations of such terms. If you intend to use Tunnels in production you should use a pre-created named tunnel by following: https://developers.cloudflare.com/cloudflare-one/connections/connect-networks
 2024-06-01T10:00:00Z INF Requesting new quick Tunnel on trycloudflare.com...
@@ -96,7 +99,7 @@ test("describe: quick is ephemeral, named is stable; registry resolves cloudflar
 test("quick: resolves the trycloudflare URL once connected; logs to <logDir>/cloudflared.log", async () => {
   const dir = tmp();
   await withBin(fake(dir, QUICK_LOG + QUICK_REGISTERED), async () => {
-    const ing = createCloudflaredIngress(cfgFor(dir), { timeoutMs: 5000 });
+    const ing = createCloudflaredIngress(cfgFor(dir), { timeoutMs: 5000, resolves: resolvesTrue });
     const { url } = await ing.up(4124);
     assert.equal(url, "https://seasonal-deck-organisms-sf.trycloudflare.com");
     assert.equal(fs.readFileSync(path.join(dir, "args"), "utf8").trim(), "tunnel --no-autoupdate --url http://127.0.0.1:4124");
@@ -111,6 +114,54 @@ test("quick: a URL without a registered connection is not enough — times out",
   const dir = tmp();
   await withBin(fake(dir, QUICK_LOG), async () => {
     await assert.rejects(createCloudflaredIngress(cfgFor(dir), { timeoutMs: 400 }).up(4124), /no tunnel connection/);
+  });
+});
+
+test("quick: up() waits on the injected DNS probe, retrying until it resolves", async () => {
+  const dir = tmp();
+  await withBin(fake(dir, QUICK_LOG + QUICK_REGISTERED), async () => {
+    /** @type {string[]} */
+    const seen = [];
+    let calls = 0;
+    const resolves = async (host) => {
+      seen.push(host);
+      calls += 1;
+      return calls >= 3;
+    };
+    const ing = createCloudflaredIngress(cfgFor(dir), { timeoutMs: 5000, probeIntervalMs: 20, resolves });
+    const { url } = await ing.up(4124);
+    assert.equal(url, "https://seasonal-deck-organisms-sf.trycloudflare.com");
+    assert.equal(calls, 3);
+    assert.deepEqual(seen, Array(3).fill("seasonal-deck-organisms-sf.trycloudflare.com"));
+    await ing.down();
+  });
+});
+
+test("quick: a hostname that never resolves times out with a distinct message and kills the child", async () => {
+  const dir = tmp();
+  await withBin(fake(dir, QUICK_LOG + QUICK_REGISTERED), async () => {
+    const resolves = async () => false;
+    await assert.rejects(createCloudflaredIngress(cfgFor(dir), { timeoutMs: 400, probeIntervalMs: 20, resolves }).up(4124), (e) => {
+      assert.match(e.message, /seasonal-deck-organisms-sf\.trycloudflare\.com/);
+      assert.match(e.message, /never resolved/);
+      return true;
+    });
+    assert.equal(isAlive(Number(fs.readFileSync(path.join(dir, "pid"), "utf8"))), false);
+  });
+});
+
+test("named: the injected DNS probe is never called", async () => {
+  const dir = tmp();
+  await withBin(fake(dir, NAMED_LOG), async () => {
+    let calls = 0;
+    const resolves = async () => {
+      calls += 1;
+      return true;
+    };
+    const ing = createCloudflaredIngress(cfgFor(dir, { tunnel: "agenthook", hostname: "hook.example.com" }), { timeoutMs: 5000, resolves });
+    assert.deepEqual(await ing.up(4124), { url: "https://hook.example.com" });
+    assert.equal(calls, 0);
+    await ing.down();
   });
 });
 
@@ -196,7 +247,7 @@ test("down: the log is complete immediately after down() resolves (large buffere
   const bigPayload = "x".repeat(4 * 1024 * 1024);
   const stderr = QUICK_LOG + QUICK_REGISTERED + bigPayload + "\n" + marker + "\n";
   await withBin(fake(dir, stderr), async () => {
-    const ing = createCloudflaredIngress(cfgFor(dir), { timeoutMs: 5000 });
+    const ing = createCloudflaredIngress(cfgFor(dir), { timeoutMs: 5000, resolves: resolvesTrue });
     await ing.up(4124);
     await ing.down();
     assert.match(fs.readFileSync(path.join(dir, "logs", "cloudflared.log"), "utf8"), new RegExp(marker));
@@ -222,7 +273,7 @@ test("checks(): a named tunnel needs both tunnel + hostname, same rule up() enfo
 test("onExit: a post-connect crash fires the listener once with a reason; down() does not", async () => {
   const dir = tmp();
   await withBin(fake(dir, QUICK_LOG + QUICK_REGISTERED, { exitAfterMs: 300 }), async () => {
-    const ing = createCloudflaredIngress(cfgFor(dir), { timeoutMs: 5000 });
+    const ing = createCloudflaredIngress(cfgFor(dir), { timeoutMs: 5000, resolves: resolvesTrue });
     /** @type {string[]} */
     const reasons = [];
     ing.onExit((reason) => reasons.push(reason));
@@ -236,7 +287,7 @@ test("onExit: a post-connect crash fires the listener once with a reason; down()
 test("onExit: does not fire on down(), and not on a pre-connect exit (that only rejects up())", async () => {
   const dir = tmp();
   await withBin(fake(dir, QUICK_LOG + QUICK_REGISTERED), async () => {
-    const ing = createCloudflaredIngress(cfgFor(dir), { timeoutMs: 5000 });
+    const ing = createCloudflaredIngress(cfgFor(dir), { timeoutMs: 5000, resolves: resolvesTrue });
     const reasons = [];
     ing.onExit((reason) => reasons.push(reason));
     await ing.up(4124);

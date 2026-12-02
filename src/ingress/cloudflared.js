@@ -11,6 +11,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
+import { Resolver } from "node:dns/promises";
 import { onPath } from "../exec.js";
 
 const BUF_MAX = 64 * 1024; // keep only the recent output: enough to parse + report a tail
@@ -38,6 +39,22 @@ export function quickUrlFromLog(text) {
  * tracker's handshake hits it during webhook registration. @param {string} text */
 export function connectedFromLog(text) {
   return /Registered tunnel connection/.test(text);
+}
+
+// Explicit public resolvers: a quick tunnel's hostname is brand new, and the system resolver
+// (or dns.lookup) can negatively cache a too-early lookup locally and upstream, so retries on it
+// would never see the record appear.
+const PUBLIC_DNS_SERVERS = ["1.1.1.1", "8.8.8.8"];
+
+/** True once `hostname` resolves on the public internet, queried directly against public
+ * resolvers (never the system resolver, never `dns.lookup`) so an early miss isn't cached against
+ * us. Never throws — any error (ENOTFOUND, ENODATA, ETIMEOUT, …) is a `false`.
+ * @param {string} hostname @returns {Promise<boolean>} */
+export async function publicHostResolves(hostname) {
+  const resolver = new Resolver({ timeout: 2000, tries: 1 });
+  resolver.setServers(PUBLIC_DNS_SERVERS);
+  const results = await Promise.allSettled([resolver.resolve4(hostname), resolver.resolve6(hostname)]);
+  return results.some((r) => r.status === "fulfilled" && r.value.length > 0);
 }
 
 /** `https://hook.example.com/` → `hook.example.com`. @param {string|undefined} h */
@@ -85,7 +102,7 @@ async function stop(proc) {
 
 /** `timeoutMs` (default 30s) bounds startup; tests shorten it. Not a config key.
  * @type {import('../types/ingress.js').IngressFactory} */
-export function createCloudflaredIngress(cfg, { timeoutMs = 30_000, has = onPath } = {}) {
+export function createCloudflaredIngress(cfg, { timeoutMs = 30_000, has = onPath, resolves = publicHostResolves, probeIntervalMs = 1500 } = {}) {
   const opts = cfg.ingress || { type: "cloudflared" };
   const tunnel = opts.tunnel || "";
   const hostname = bareHostname(opts.hostname);
@@ -161,16 +178,47 @@ export function createCloudflaredIngress(cfg, { timeoutMs = 30_000, has = onPath
           else resolve(/** @type {{ url: string }} */ (val));
         };
 
+        let probing = false; // guards the quick-mode probe loop against starting more than once
+        let connected = false; // true once an edge connection registered (quick mode, pre-probe)
+
+        // Quick mode only: once connected and the hostname is known, poll public DNS until it
+        // resolves before settling. The startup timer below still bounds this whole wait.
+        /** @param {string} host */
+        const startProbe = async (host) => {
+          if (probing) return;
+          probing = true;
+          while (!settled) {
+            let ok = false;
+            try {
+              ok = await resolves(host);
+            } catch {
+              ok = false;
+            }
+            if (settled) return;
+            if (ok) {
+              console.log(`[cloudflared] quick tunnel up: ${url} -> ${target}`);
+              settle(null, { url: /** @type {string} */ (url) });
+              return;
+            }
+            await new Promise((r) => setTimeout(r, probeIntervalMs));
+          }
+        };
+
         /** @param {Buffer|string} c */
         const onData = (c) => {
           log.write(c);
           buf = (buf + c).slice(-BUF_MAX);
           if (!named) url ??= quickUrlFromLog(buf);
           if (settled || !connectedFromLog(buf)) return;
-          if (named) url = `https://${hostname}`;
+          if (named) {
+            url = `https://${hostname}`;
+            console.log(`[cloudflared] ${mode} up: ${url} -> ${target}`);
+            settle(null, { url });
+            return;
+          }
           if (!url) return;
-          console.log(`[cloudflared] ${mode} up: ${url} -> ${target}`);
-          settle(null, { url });
+          connected = true;
+          startProbe(bareHostname(url));
         };
         proc.stdout?.on("data", onData);
         proc.stderr?.on("data", onData);
@@ -201,7 +249,12 @@ export function createCloudflaredIngress(cfg, { timeoutMs = 30_000, has = onPath
           stopping = true;
           await stop(proc);
           if (child === proc) child = null;
-          reject(new Error(`cloudflared (${mode}, port ${port}): no tunnel connection after ${Math.round(timeoutMs / 1000)}s. See ${logPath}. Last log lines:\n${tail(buf)}`));
+          const secs = Math.round(timeoutMs / 1000);
+          const msg =
+            connected && url
+              ? `cloudflared (quick tunnel, port ${port}): connected, but the public hostname ${bareHostname(url)} never resolved after ${secs}s. See ${logPath}. Last log lines:\n${tail(buf)}`
+              : `cloudflared (${mode}, port ${port}): no tunnel connection after ${secs}s. See ${logPath}. Last log lines:\n${tail(buf)}`;
+          reject(new Error(msg));
         }, timeoutMs);
       });
     },

@@ -31,7 +31,10 @@ Each lives behind its own one-interface adapter. See `docs/agenthook-v2.md` for 
   [trackers.md](trackers.md).
 - `src/ingress/*.js` + `index.js` — ingress adapters (`ngrok` managed/ephemeral, `cloudflared`
   managed — quick tunnel ephemeral, named tunnel (`tunnel` + `hostname`) stable; logs to
-  `<logDir>/cloudflared.log` — `tailscale` stable — one-shot `tailscale funnel --bg --set-path
+  `<logDir>/cloudflared.log`; a quick tunnel's `up()` waits until the new `*.trycloudflare.com`
+  hostname resolves via a public DNS resolver (`resolves` factory opt, default
+  `publicHostResolves`, never the system resolver) before settling, bounded by the same startup
+  timeout — `tailscale` stable — one-shot `tailscale funnel --bg --set-path
   /<stateKey>` calls, no child; Tailscale strips the mount before proxying, so only `publicUrl`
   carries the path — and `manual`/`hosted` static). Registry `INGRESS` keyed by `cfg.ingress.type`. Interface: `describe() → {name,ephemeral,authHint?}`,
   `up(port) → {url}`, `down()`, optional `wizardSteps`, optional `onExit(listener)` — cloudflared
