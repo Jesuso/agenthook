@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+- Fix: `start` with the native cloudflared ingress in quick-tunnel mode could fail boot: `up()`
+  returned the new `*.trycloudflare.com` URL as soon as the tunnel connected, before the hostname
+  resolved on the public internet, so the tracker's webhook handshake failed and boot treated it
+  as fatal. `up()` now waits, within the same startup timeout, until the hostname resolves against
+  public DNS resolvers before returning it; if public DNS itself is unreachable (e.g. outbound DNS
+  blocked by a firewall) for 3 probes in a row, it logs a warning and settles anyway instead of
+  failing boot over an unrelated network policy (#917).
 - Fix: Dashboard Home kept a died profile's full card, red border and "stopped unexpectedly" pill
   at the top of the page forever, even weeks after the crash with nothing pending. A died profile
   now keeps that full first-position card only while the death is recent (within 24h) or something
