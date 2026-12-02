@@ -4,6 +4,8 @@ import "./_setup.js"; // first: isolate AGENTHOOK_HOME even for single-file `nod
 // dispatcher lives in test/dispatch-gates.test.js (epic) and test/overlap.test.js (overlap hold).
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { preRunGates } from "../src/dispatch/run-gates.js";
 import { createStore } from "../src/store/index.js";
 import { tmpDir } from "./_dispatch-helpers.js";
@@ -132,4 +134,78 @@ test("preRunGates: every gate clears with overlapGuard off — {repo, tookLock:f
   const d = deps({ store });
   const result = await preRunGates(d, job, { id: "code" }, task);
   assert.deepEqual(result, { repo: { id: "r", path: "/repo" }, tookLock: false });
+});
+
+// --- missing standing-instructions files hold instead of running (#918) ---
+
+test("preRunGates: a missing step.instructionsFile holds — no lock, blocked event, advance(hold), setHeld", async () => {
+  const dir = tmpDir();
+  const store = createStore(dir);
+  const missing = path.join(dir, "none.md");
+  /** @type {any[]} */
+  const advanced = [];
+  const d = deps({
+    store,
+    cfgOver: { overlapGuard: true },
+    adapterOver: { advance: async (ref, stepId, verdict) => advanced.push([ref, stepId, verdict.outcome]) },
+  });
+  const step = { id: "code", instructionsFile: missing, createsWorktree: true };
+  const result = await preRunGates(d, job, step, task);
+  assert.deepEqual(result, { done: { kind: "pipeline", ref: "42", name: "t", url: "u", code: 0 } });
+  assert.match(store.getHeld("42")?.reason, new RegExp(`instructions file missing for step "code": ${missing.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
+  assert.deepEqual(advanced, [["42", "code", "hold"]]);
+  assert.deepEqual(d.events.map((e) => e.event), ["blocked"]);
+  assert.equal(store.getLock("42"), undefined, "no lock taken when held on missing instructions");
+});
+
+test("preRunGates: a missing repo.instructionsFile holds the ticket routed to that repo", async () => {
+  const dir = tmpDir();
+  const store = createStore(dir);
+  const missing = path.join(dir, "repo-none.md");
+  const d = deps({ store, resolveRoute: () => ({ repo: { id: "r", path: "/repo", instructionsFile: missing } }) });
+  const result = await preRunGates(d, job, { id: "code" }, task);
+  assert.deepEqual(result, { done: { kind: "pipeline", ref: "42", name: "t", url: "u", code: 0 } });
+  assert.match(store.getHeld("42")?.reason, /repo "r" instructions file/);
+});
+
+test("preRunGates: an explicitly-set top-level instructionsFile missing holds a step with no own file", async () => {
+  const dir = tmpDir();
+  const store = createStore(dir);
+  const missing = path.join(dir, "default-none.md");
+  const d = deps({ store, cfgOver: { instructionsFile: missing, instructionsFileSet: true } });
+  const result = await preRunGates(d, job, { id: "code" }, task);
+  assert.deepEqual(result, { done: { kind: "pipeline", ref: "42", name: "t", url: "u", code: 0 } });
+  assert.match(store.getHeld("42")?.reason, /instructions file missing for step "code"/);
+});
+
+test("preRunGates: an implicit (unset) top-level instructionsFile that's missing still runs", async () => {
+  const dir = tmpDir();
+  const store = createStore(dir);
+  const missing = path.join(dir, "implicit-none.md");
+  const d = deps({ store, cfgOver: { instructionsFile: missing, instructionsFileSet: false } });
+  const result = await preRunGates(d, job, { id: "code" }, task);
+  assert.deepEqual(result, { repo: { id: "r", path: "/repo" }, tookLock: false });
+});
+
+test("preRunGates: an existing but empty step.instructionsFile runs", async () => {
+  const dir = tmpDir();
+  const store = createStore(dir);
+  const file = path.join(dir, "empty.md");
+  fs.writeFileSync(file, "   \n");
+  const d = deps({ store });
+  const step = { id: "code", instructionsFile: file };
+  const result = await preRunGates(d, job, step, task);
+  assert.deepEqual(result, { repo: { id: "r", path: "/repo" }, tookLock: false });
+});
+
+test("preRunGates: an owner @agent resume (trigger: dedupKey) is still held while instructions are missing — no bypass", async () => {
+  const dir = tmpDir();
+  const store = createStore(dir);
+  const missing = path.join(dir, "trigger-none.md");
+  const d = deps({ store });
+  const resumeJob = { ...job, dedupKey: "trigger:owner" };
+  const step = { id: "code", instructionsFile: missing };
+  const result = await preRunGates(d, resumeJob, step, task);
+  assert.deepEqual(result, { done: { kind: "pipeline", ref: "42", name: "t", url: "u", code: 0 } });
+  assert.ok(store.getHeld("42"), "held even though trigger: bypasses the blocker gate");
 });

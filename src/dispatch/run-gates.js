@@ -7,6 +7,7 @@ import { summarizeDescription } from "../ticket-summary.js";
 import { drainWorktree } from "../worktree.js";
 import { reportMoveFailure } from "../events.js";
 import { findBlocker } from "../overlap.js";
+import { missingInstructions } from "./prompt.js";
 
 /**
  * @param {{cfg: import('../types/config.js').Config, store: import('../types/state.js').Store|undefined, emit: import('./context.js').DispatchState['emit'], adapter: import('../types/tracker.js').Adapter, resolveRoute: import('./routing.js').Routing['resolveRoute'], leavePipeline: import('./routing.js').Routing['leavePipeline']}} deps
@@ -76,6 +77,26 @@ export async function preRunGates(deps, job, step, task) {
     // The stage itself is agenthook's handoff, not done (ADR 0008). The board's own flag is
     // read here because some trackers never deliver it (GitHub Projects v2) or have none (local).
     if (task.completed) emit?.("board_done", job.ref, step.id, { via: "flag", name: task.name, url: task.url });
+    return { done: { kind: job.kind, ref: job.ref, name: task.name, url: task.url, code: 0 } };
+  }
+
+  // A missing configured standing-instructions file (step, repo, or an explicitly-set
+  // top-level default) must never run with an empty prefix (#918) — this applies even to
+  // an owner `@agent` resume (`trigger:` dedupKey); unlike the blocker gate, there is no bypass.
+  const missing = missingInstructions(cfg, step, repo);
+  if (missing.length) {
+    const reason = missing
+      .map((m) => (m.scope === "repo" ? `repo "${repo.id}" instructions file: ${m.path}` : `instructions file missing for step "${step.id}": ${m.path}`))
+      .join("; ");
+    console.log(`[instructions] ${step.id} ${job.ref} -> hold (${reason})`);
+    emit?.("blocked", job.ref, step.id, { reason, name: task.name, url: task.url });
+    store?.setHeld(job.ref, { stepId: step.id, reason, heldAt: new Date().toISOString() });
+    try {
+      await adapter.advance(job.ref, step.id, { outcome: "hold", reason });
+    } catch (e) {
+      console.error(`[advance] ${step.id} ${job.ref} (hold) failed:`, e.message);
+      reportMoveFailure(emit, job.ref, step.id, "hold", e);
+    }
     return { done: { kind: job.kind, ref: job.ref, name: task.name, url: task.url, code: 0 } };
   }
 

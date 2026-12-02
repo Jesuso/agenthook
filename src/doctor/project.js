@@ -156,10 +156,15 @@ export function instructionLints(cfg) {
   const out = [];
   for (const t of instructionTargets(cfg)) {
     if (t.scope === "soul" || fs.existsSync(t.path)) continue;
+    // Configured (step/repo, or the default when instructionsFileSet) → the #918 dispatch
+    // gate holds the step instead of running it; the implicit default still runs empty.
+    const configured = t.scope === "repo" || t.scope === "step" || cfg.instructionsFileSet;
     out.push({
       level: "warn", // a warning, not a ✗: configs that ran this way before must not start failing doctor
       label: `instructions file exists: ${t.path}`,
-      note: `missing — ${t.scope === "repo" ? "repo" : "step"} ${t.ids.join(", ")} would run with empty standing instructions`,
+      note: configured
+        ? `missing — ${t.scope === "repo" ? "repo" : "step"} ${t.ids.join(", ")} will be held until it exists`
+        : `missing — ${t.scope === "repo" ? "repo" : "step"} ${t.ids.join(", ")} would run with empty standing instructions`,
       fix: {
         describe: `create ${t.path} from INSTRUCTIONS.example.md`,
         apply: () => {

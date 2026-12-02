@@ -17,6 +17,7 @@ import { recoverInterrupted } from "./recovery.js";
 import { fullAutoBanner } from "./banner.js";
 import { retryTrackerCall } from "./boot-retry.js";
 import { createExecutors, reapAll } from "../dispatch/executor.js";
+import { warnMissingInstructions } from "../heartbeat.js";
 
 /**
  * Re-enqueue jobs that were waiting (queue.json) when the receiver died. Bypasses
@@ -72,6 +73,7 @@ export function createServe(deps) {
   return async function serve() {
     const meta = ingress.describe();
     console.log(`[boot] profile "${cfg.name}" — tracker ${cfg.provider}, ingress ${meta.name}${forge ? `, forge ${forge.describe().name}` : ""}${sandbox ? `, sandbox ${sandbox.describe().name}` : ""}`);
+    warnMissingInstructions(cfg);
 
     for (const dir of [cfg.stateDir, cfg.logDir]) {
       const result = ensurePrivateDir(dir, { tighten: true });
