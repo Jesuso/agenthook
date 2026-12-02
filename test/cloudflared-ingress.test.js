@@ -9,7 +9,7 @@ import { createCloudflaredIngress, quickUrlFromLog, connectedFromLog, bareHostna
 import { createIngress } from "../src/ingress/index.js";
 
 // Injected in place of the real public-DNS probe: quick-mode tests must never touch the network.
-const resolvesTrue = async () => true;
+const resolvesTrue = async () => "resolved";
 
 // A real quick-tunnel start (cloudflared 2024.x logs to stderr).
 const QUICK_LOG = `2024-06-01T10:00:00Z INF Thank you for trying Cloudflare Tunnel. Doing so, without a Cloudflare account, is a quick way to experiment and try it out. However, be aware that these account-less Tunnels have no uptime guarantee, are subject to the Cloudflare Online Services Terms of Use (https://www.cloudflare.com/website-terms/), and Cloudflare reserves the right to investigate your use of Tunnels for violations of such terms. If you intend to use Tunnels in production you should use a pre-created named tunnel by following: https://developers.cloudflare.com/cloudflare-one/connections/connect-networks
@@ -126,7 +126,7 @@ test("quick: up() waits on the injected DNS probe, retrying until it resolves", 
     const resolves = async (host) => {
       seen.push(host);
       calls += 1;
-      return calls >= 3;
+      return calls >= 3 ? "resolved" : "not-yet";
     };
     const ing = createCloudflaredIngress(cfgFor(dir), { timeoutMs: 5000, probeIntervalMs: 20, resolves });
     const { url } = await ing.up(4124);
@@ -140,7 +140,7 @@ test("quick: up() waits on the injected DNS probe, retrying until it resolves", 
 test("quick: a hostname that never resolves times out with a distinct message and kills the child", async () => {
   const dir = tmp();
   await withBin(fake(dir, QUICK_LOG + QUICK_REGISTERED), async () => {
-    const resolves = async () => false;
+    const resolves = async () => "not-yet";
     await assert.rejects(createCloudflaredIngress(cfgFor(dir), { timeoutMs: 400, probeIntervalMs: 20, resolves }).up(4124), (e) => {
       assert.match(e.message, /seasonal-deck-organisms-sf\.trycloudflare\.com/);
       assert.match(e.message, /never resolved/);
@@ -150,13 +150,51 @@ test("quick: a hostname that never resolves times out with a distinct message an
   });
 });
 
+test("quick: public DNS unreachable 3 times in a row gives up on verification and settles anyway", async () => {
+  const dir = tmp();
+  await withBin(fake(dir, QUICK_LOG + QUICK_REGISTERED), async () => {
+    let calls = 0;
+    const resolves = async () => {
+      calls += 1;
+      return "unreachable";
+    };
+    const warnings = [];
+    const prevWarn = console.warn;
+    console.warn = (msg) => warnings.push(msg);
+    try {
+      const ing = createCloudflaredIngress(cfgFor(dir), { timeoutMs: 5000, probeIntervalMs: 20, resolves });
+      const { url } = await ing.up(4124);
+      assert.equal(url, "https://seasonal-deck-organisms-sf.trycloudflare.com");
+      assert.equal(calls, 3);
+      assert.ok(warnings.some((w) => /seasonal-deck-organisms-sf\.trycloudflare\.com/.test(w) && /unreachable/.test(w)));
+      await ing.down();
+    } finally {
+      console.warn = prevWarn;
+    }
+  });
+});
+
+test("quick: an unreachable probe between not-yet answers doesn't trip the give-up count", async () => {
+  const dir = tmp();
+  await withBin(fake(dir, QUICK_LOG + QUICK_REGISTERED), async () => {
+    const sequence = ["unreachable", "not-yet", "unreachable", "not-yet", "unreachable", "resolved"];
+    let calls = 0;
+    const resolves = async () => sequence[calls++];
+    const ing = createCloudflaredIngress(cfgFor(dir), { timeoutMs: 5000, probeIntervalMs: 20, resolves });
+    const { url } = await ing.up(4124);
+    assert.equal(url, "https://seasonal-deck-organisms-sf.trycloudflare.com");
+    assert.equal(calls, 6);
+    await ing.down();
+  });
+});
+
 test("named: the injected DNS probe is never called", async () => {
   const dir = tmp();
   await withBin(fake(dir, NAMED_LOG), async () => {
     let calls = 0;
     const resolves = async () => {
       calls += 1;
-      return true;
+      return "resolved";
     };
     const ing = createCloudflaredIngress(cfgFor(dir, { tunnel: "agenthook", hostname: "hook.example.com" }), { timeoutMs: 5000, resolves });
     assert.deepEqual(await ing.up(4124), { url: "https://hook.example.com" });

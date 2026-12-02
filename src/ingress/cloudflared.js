@@ -17,6 +17,7 @@ import { onPath } from "../exec.js";
 const BUF_MAX = 64 * 1024; // keep only the recent output: enough to parse + report a tail
 const TAIL_LINES = 20;
 const KILL_GRACE_MS = 5000;
+const UNREACHABLE_LIMIT = 3; // consecutive "unreachable" probes before giving up on DNS verification
 
 const INSTALL_HINT = [
   "Install cloudflared:",
@@ -46,15 +47,24 @@ export function connectedFromLog(text) {
 // would never see the record appear.
 const PUBLIC_DNS_SERVERS = ["1.1.1.1", "8.8.8.8"];
 
-/** True once `hostname` resolves on the public internet, queried directly against public
+// A resolver that actually answered "no such record" (it reached a public DNS server, which just
+// doesn't have the record yet) — as opposed to never getting a reply at all.
+const NO_RECORD_YET_CODES = new Set(["ENOTFOUND", "ENODATA"]);
+
+/** Probes whether `hostname` resolves on the public internet, queried directly against public
  * resolvers (never the system resolver, never `dns.lookup`) so an early miss isn't cached against
- * us. Never throws — any error (ENOTFOUND, ENODATA, ETIMEOUT, …) is a `false`.
- * @param {string} hostname @returns {Promise<boolean>} */
+ * us. Three-valued so a blocked-outbound-DNS network can't be mistaken for "no record yet":
+ * `"resolved"` — at least one A/AAAA record came back; `"not-yet"` — a resolver answered but has
+ * no record yet (ENOTFOUND/ENODATA/empty); `"unreachable"` — no resolver answered at all
+ * (ETIMEOUT, ECONNREFUSED, or any other network-level error) on every query. Never throws.
+ * @param {string} hostname @returns {Promise<'resolved'|'not-yet'|'unreachable'>} */
 export async function publicHostResolves(hostname) {
   const resolver = new Resolver({ timeout: 2000, tries: 1 });
   resolver.setServers(PUBLIC_DNS_SERVERS);
   const results = await Promise.allSettled([resolver.resolve4(hostname), resolver.resolve6(hostname)]);
-  return results.some((r) => r.status === "fulfilled" && r.value.length > 0);
+  if (results.some((r) => r.status === "fulfilled" && r.value.length > 0)) return "resolved";
+  const answered = results.some((r) => r.status === "rejected" && NO_RECORD_YET_CODES.has(/** @type {NodeJS.ErrnoException} */ (r.reason)?.code ?? ""));
+  return answered ? "not-yet" : "unreachable";
 }
 
 /** `https://hook.example.com/` → `hook.example.com`. @param {string|undefined} h */
@@ -182,23 +192,39 @@ export function createCloudflaredIngress(cfg, { timeoutMs = 30_000, has = onPath
         let connected = false; // true once an edge connection registered (quick mode, pre-probe)
 
         // Quick mode only: once connected and the hostname is known, poll public DNS until it
-        // resolves before settling. The startup timer below still bounds this whole wait.
+        // resolves before settling. The startup timer below still bounds this whole wait. If
+        // public DNS itself is unreachable (e.g. outbound DNS blocked by a firewall) for
+        // UNREACHABLE_LIMIT probes in a row, give up on verifying and settle anyway — that is
+        // the pre-fix behavior, and failing boot over an unrelated network policy is worse than
+        // occasionally racing the hostname.
         /** @param {string} host */
         const startProbe = async (host) => {
           if (probing) return;
           probing = true;
+          let consecutiveUnreachable = 0;
           while (!settled) {
-            let ok = false;
+            /** @type {'resolved'|'not-yet'|'unreachable'} */
+            let result = "unreachable";
             try {
-              ok = await resolves(host);
+              result = await resolves(host);
             } catch {
-              ok = false;
+              result = "unreachable";
             }
             if (settled) return;
-            if (ok) {
+            if (result === "resolved") {
               console.log(`[cloudflared] quick tunnel up: ${url} -> ${target}`);
               settle(null, { url: /** @type {string} */ (url) });
               return;
+            }
+            if (result === "unreachable") {
+              consecutiveUnreachable += 1;
+              if (consecutiveUnreachable >= UNREACHABLE_LIMIT) {
+                console.warn(`[cloudflared] public DNS unreachable; could not verify ${host} resolves. Proceeding with ${url} -> ${target}.`);
+                settle(null, { url: /** @type {string} */ (url) });
+                return;
+              }
+            } else {
+              consecutiveUnreachable = 0;
             }
             await new Promise((r) => setTimeout(r, probeIntervalMs));
           }

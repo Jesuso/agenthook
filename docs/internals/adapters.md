@@ -34,7 +34,8 @@ Each lives behind its own one-interface adapter. See `docs/agenthook-v2.md` for 
   `<logDir>/cloudflared.log`; a quick tunnel's `up()` waits until the new `*.trycloudflare.com`
   hostname resolves via a public DNS resolver (`resolves` factory opt, default
   `publicHostResolves`, never the system resolver) before settling, bounded by the same startup
-  timeout — `tailscale` stable — one-shot `tailscale funnel --bg --set-path
+  timeout; if those resolvers are unreachable (not just "no record yet") for several probes in a
+  row it gives up on verification and settles with the URL rather than failing boot — `tailscale` stable — one-shot `tailscale funnel --bg --set-path
   /<stateKey>` calls, no child; Tailscale strips the mount before proxying, so only `publicUrl`
   carries the path — and `manual`/`hosted` static). Registry `INGRESS` keyed by `cfg.ingress.type`. Interface: `describe() → {name,ephemeral,authHint?}`,
   `up(port) → {url}`, `down()`, optional `wizardSteps`, optional `onExit(listener)` — cloudflared
