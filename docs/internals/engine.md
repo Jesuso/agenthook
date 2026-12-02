@@ -9,6 +9,24 @@ verdict file and `adapter.advance` moves the task to the section that verdict ma
 success = the next step's trigger; fail → failure; hold → hold lane; changes → the target step's
 source = the rework loop).
 
+Crash recovery (#919): a `running.json` ref from a receiver that died mid-step is normally failed
+blind (below) — but if the orphaned agent kept going after the kill and left behind its OWN
+verdict file, fresh (mtime after the run's `startedAt`) and complete (parses to a real outcome
+under `requireVerdict: true`, always, regardless of the step's own setting), applying it is safe
+and re-running isn't needed. The gates (`src/dispatch/recover.js` `recoverableVerdict`, pure): the
+record's pid must not still be alive (`isAlive`, src/heartbeat.js); an ssh/remote run (no hub
+verdict, no published outbox) or one missing `executor` on a profile with a sandbox/ssh harness
+never qualifies; a sandboxed run only qualifies when this boot's sandbox reap ran clean, found no
+unattributed containers, and didn't reap this run's own container (the container may have been
+cut short unseen otherwise). The verdict path is computed the same way `spawn.js` does, WITHOUT
+ever calling `sandboxVerdictPathFor`/`executor.paths()` — both `rmSync` the verdict dir, which
+would destroy the very verdict being read. A passing gate applies through the dispatcher's
+`runClaude.recover` hook (`src/dispatch/index.js`), which builds a synthetic `StepRun` (no agent
+spawned, no result captured) and calls the existing `finishStep` — so the changes-loop cap, PR
+recording, auto-merge (fails closed: `headSha: null`), summaries and the move itself all work
+exactly as a normal run's, tagged `verdictSource: "recovered"` and skipping the harness breaker.
+Any other outcome still fails the step with "interrupted by restart", as before.
+
 Boot flow (`engine.serve()` = `src/engine/boot.js`, server owns the ingress lifecycle):
 persisted quota reading → `sandbox?.check()` (unavailable → boot throws, nothing brought up) →
 `ingress.up(port)` → write `publicUrl` → **listen → `startControl` → write
@@ -18,9 +36,12 @@ pidfile** (listen precedes any register: a new hook POSTs a handshake at once �
 `adapter.ensureLabels?()` → `adapter.registerWebhook(url)` → `forge?` (ephemeral →
 `forge.unregisterWebhooks()`; then `forge.registerWebhook(url)` — best-effort, never aborts boot) →
 `sandbox?.reap()` (remove containers/networks a dead receiver left running — best-effort, logged as
-`[recover] reaped …` and a `sandbox_reaped` event when non-empty) →
-`recoverInterrupted()` (resolve `running.json` survivors as failures — **local only, no board poll**)
-→ `restoreQueued()` → `puller.pull()` (queue-stage pull into free slots; **only** reads a step's
+`[recover] reaped …` and a `sandbox_reaped` event when non-empty; the result itself — or `null` on
+no sandbox / a failed reap — feeds `recoverInterrupted` next) →
+`recoverInterrupted()` (resolve each `running.json` survivor — **local only, no board poll** —
+applying the orphaned run's own verdict when it's fresh, complete and safe to trust (#919, see
+above), else failing it as "interrupted by restart") → `restoreQueued()` → `puller.pull()`
+(queue-stage pull into free slots; **only** reads a step's
 opt-in queue stage, a no-op without one) → one `runReconcile`, then one `runMergeCatchup` (both in
 `src/reconcile.js`; PRs merged in the gap — each in its own try/catch; only with
 `--reconcile-on-boot`, a restart's respawn) → SIGINT/SIGTERM handlers. A boot failure after `ingress.up` downs the ingress and

@@ -55,6 +55,7 @@ import { publishOutbox } from "./publish.js";
  * @property {boolean} [remote]  ran over ssh on a remote harness (#825) — its outbox is published by the hub (src/dispatch/publish.js) before the summary/drain/advance
  * @property {string} [hubWorktree]  the hub-side worktree path (only with hasWorktree) — the branch's commits live here after the worker's sync-back
  * @property {string} [branch]  the step's branch (only with hasWorktree) — what publish pushes and the outbox PR references
+ * @property {boolean} [recovered]  a synthetic run built from an orphaned run's own verdict (#919), applied on the next boot instead of failing it blind — forces verdictSource "recovered", skips the harness breaker (an orphan's wall time/missing output are not a health signal) and never prices (no result was captured)
  */
 
 /** @param {import('./context.js').DispatchState & import('./routing.js').Routing & import('./usage.js').Usage & import('./verdict.js').VerdictOps} ctx */
@@ -64,7 +65,7 @@ export function createFinish(ctx) {
 
   /** @param {import('../types/pipeline.js').Job} job @param {StepRun} run */
   async function finishStep(job, run) {
-    const { step, spawnStep, harnessField, task, repo, hasWorktree, cwd: remoteCwd, verdictFile, findings, logPath, model, startedAt, maxMinutes, agent, refused, preflightDown, spawnError, unreachable, sshConfigFailure, noOutput, apiDown, errorLine, agentEnv, energyRun, code, result, quota, turnStats, timedOut, sandboxed, sandboxReport, lastText, repair, deduced, gate, remote, hubWorktree, branch } = run;
+    const { step, spawnStep, harnessField, task, repo, hasWorktree, cwd: remoteCwd, verdictFile, findings, logPath, model, startedAt, maxMinutes, agent, refused, preflightDown, spawnError, unreachable, sshConfigFailure, noOutput, apiDown, errorLine, agentEnv, energyRun, code, result, quota, turnStats, timedOut, sandboxed, sandboxReport, lastText, repair, deduced, gate, remote, hubWorktree, branch, recovered } = run;
     store?.clearRunning(job.ref);
     pids.delete(job.ref);
     clearTimeout(killTimers.get(job.ref)); // the child is gone: its pid may be recycled
@@ -120,7 +121,9 @@ export function createFinish(ctx) {
     // Only worth naming on a held/failed reason when the step actually routes through more than
     // one harness — a single-harness step's reason already implies which one ran it.
     const reasonHarness = harnessesOf(step).length >= 2 && harness ? harness : undefined;
-    const tripped = harness
+    // A recovered run (#919) never trips the breaker: its wall time is however long the receiver
+    // was down for, and it has no captured output — neither is a health signal about the harness.
+    const tripped = harness && !recovered
       ? healthTrip({
           unreachable,
           sshConfigFailure,
@@ -241,8 +244,10 @@ export function createFinish(ctx) {
     // and the existing `requireVerdict:false` assumed-advance fallback (its reason carries the
     // ASSUMED_ADVANCE_SUFFIX parseVerdict stamps on it, never a real verdict file).
     const assumedAdvance = typeof verdict.reason === "string" && verdict.reason.endsWith(ASSUMED_ADVANCE_SUFFIX);
-    /** @type {'agent'|'repaired'|'deduced'|undefined} */
-    const verdictSource = gate?.capExhausted
+    /** @type {'agent'|'repaired'|'deduced'|'recovered'|undefined} */
+    const verdictSource = recovered
+      ? "recovered"
+      : gate?.capExhausted
       ? undefined
       : deducedApplied
       ? "deduced"
@@ -252,11 +257,12 @@ export function createFinish(ctx) {
       ? "agent"
       : undefined;
 
-    const costUsd = unpriced ? undefined : usage.costUsd;
+    // A recovered run captured no result (it never spawned here, the orphan did): no cost/tokens.
+    const costUsd = recovered ? undefined : unpriced ? undefined : usage.costUsd;
     // Model + tokens ride along when a result was seen, so Stats can price from events.jsonl alone.
     // turns/firstContext/peakContext/lastContext/compactions (#645, #657) ride along only when
     // the parser saw a turn.
-    const tokens = result
+    const tokens = result && !recovered
       ? {
           ...(usage.model ? { model: usage.model } : {}),
           input: usage.input,

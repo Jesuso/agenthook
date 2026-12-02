@@ -15,6 +15,11 @@ import { createCi } from "./ci.js";
 import { createFinish } from "./finish.js";
 import { createStep } from "./step.js";
 import { createExecutors } from "./executor.js";
+import { findStep, DEFAULT_MAX_MINUTES } from "../pipeline.js";
+import { resolveHarness } from "./harness.js";
+import { getAgent } from "../agents/index.js";
+import { worktreePath, branchName } from "../worktree.js";
+import fs from "node:fs";
 
 /**
  * @param {import('../types/config.js').Config} cfg
@@ -66,7 +71,8 @@ export function createDispatcher(cfg, adapter, children, store, emit, forge, rel
   const base = { ...state, ...createRouting(state), ...createSpawn(state), ...createUsage(state), ...createVerdictOps(state) };
   const { runMerge } = createMerge(base);
   const { bounceCi, runCi } = createCi(base);
-  const { runStep } = createStep({ ...base, ...createFinish(base) });
+  const finish = createFinish(base);
+  const { runStep } = createStep({ ...base, ...finish });
   const { killNow } = base;
 
   /** @param {import('../types/pipeline.js').Job} job */
@@ -111,6 +117,68 @@ export function createDispatcher(cfg, adapter, children, store, emit, forge, rel
       return false;
     }
     return true;
+  };
+
+  /**
+   * Crash recovery (#919): apply an orphaned run's own verdict — already validated fresh and
+   * complete by `recoverableVerdict` (src/dispatch/recover.js) — through the normal post-exit
+   * path (`finishStep`) instead of failing the step blind. Builds a synthetic `StepRun`; no
+   * agent is spawned, no result was captured.
+   * @param {string} ref
+   * @param {import('../types/state.js').RunningInfo} info
+   * @param {string} verdictFile  the path `recoverableVerdict` already confirmed holds a fresh, valid verdict
+   */
+  runClaude.recover = async (ref, info, verdictFile) => {
+    const step = findStep(cfg, info.stepId);
+    if (!step) throw new Error(`unknown pipeline step "${info.stepId}" (recover)`);
+    const { step: spawnStep, harness } = resolveHarness(cfg, step, info.harness);
+    const harnessField = cfg.harnesses ? { harness } : {};
+    const agent = getAgent(info.agent);
+    const repo = base.stickyRepo(ref);
+    const hasWorktree = !!info.worktree && fs.existsSync(info.worktree);
+    const worktree = worktreePath(cfg, ref, repo);
+    const branch = hasWorktree ? branchName(ref, cfg.branchPrefix) : undefined;
+    const refmeta = store?.getRefMeta(ref);
+    /** @type {import('../types/tracker.js').Task} */
+    const task = { ref, name: refmeta?.title ?? ref, url: refmeta?.url ?? "", completed: false, assignedToUs: true, ...(refmeta?.displayId ? { displayId: refmeta.displayId } : {}) };
+    const logPath = base.logPathFor(step.id, ref);
+    try {
+      fs.writeFileSync(logPath, `# ${ref}\n`);
+      fs.appendFileSync(logPath, `[agenthook] recovered: the receiver restarted mid-run; pid ${info.pid} was no longer alive, and its own verdict file was fresh and complete — applying it instead of failing the step.\n`);
+    } catch (e) {
+      console.error(`[recover] log write failed for ${ref}:`, e.message);
+    }
+    const pending = store?.getFindings(ref);
+    const findings = pending && pending.target === step.id ? pending : undefined;
+    /** @type {import('./finish.js').StepRun} */
+    const run = {
+      step,
+      spawnStep,
+      harnessField,
+      task,
+      repo,
+      hasWorktree,
+      verdictFile,
+      findings,
+      logPath,
+      model: info.model ?? undefined,
+      startedAt: info.startedAt,
+      maxMinutes: step.maxMinutes ?? DEFAULT_MAX_MINUTES,
+      agent,
+      refused: undefined,
+      agentEnv: undefined,
+      energyRun: null,
+      code: 0,
+      result: null,
+      quota: null,
+      timedOut: undefined,
+      sandboxed: info.executor === "sandbox",
+      remote: false,
+      headSha: null,
+      recovered: true,
+      ...(hasWorktree ? { hubWorktree: worktree, branch } : {}),
+    };
+    return finish.finishStep({ kind: "pipeline", ref, stepId: step.id, dedupKey: `step:${step.id}:${ref}` }, run);
   };
 
   return runClaude;

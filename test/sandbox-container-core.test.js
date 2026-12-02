@@ -127,12 +127,12 @@ test("reap(): rm -f exactly the containers ps returned (by profile label), and d
     "inspect --format": { code: 0, stdout: "/ah-p-1-code-aaaa\t1\tcode\n/ah-p-2-review-bbbb\t2\treview\n" },
   });
   const reaped = await createContainerSandbox(cfg, { runtime: "docker", run: s.run }).reap();
-  assert.deepEqual(reaped, { containers: ["ah-p-1-code-aaaa", "ah-p-2-review-bbbb"], networks: [], runs: ["1/code", "2/review"] });
+  assert.deepEqual(reaped, { containers: ["ah-p-1-code-aaaa", "ah-p-2-review-bbbb"], networks: [], runs: ["1/code", "2/review"], unattributed: 0 });
   assert.ok(s.calls[0].includes("label=agenthook.profile=p"));
   assert.deepEqual(s.calls[2].slice(1), ["rm", "-f", "ah-p-1-code-aaaa", "ah-p-2-review-bbbb"]);
   assert.equal(fs.existsSync(path.join(cfg.stateDir, "sandbox-home")), false);
   const none = stubRun({ ps: { code: 0, stdout: "" } });
-  assert.deepEqual(await createContainerSandbox(cfg, { runtime: "docker", run: none.run }).reap(), { containers: [], networks: [], runs: [] });
+  assert.deepEqual(await createContainerSandbox(cfg, { runtime: "docker", run: none.run }).reap(), { containers: [], networks: [], runs: [], unattributed: 0 });
   assert.deepEqual(none.calls.map((c) => c.slice(1, 3)), [["ps", "-a"], ["network", "ls"]], "no rm with nothing to remove");
 });
 
@@ -152,7 +152,7 @@ test("reap(): also removes the profile's labelled networks (after the containers
     ["network", "ls", "-q", "--filter", "label=agenthook.profile=p"],
     ["network", "rm", "n1", "n2"],
   ]);
-  assert.deepEqual(reaped, { containers: ["ah-p-1-code-aaaa", "ah-p-1-code-aaaa-proxy"], networks: ["n1", "n2"], runs: ["1/code"] });
+  assert.deepEqual(reaped, { containers: ["ah-p-1-code-aaaa", "ah-p-1-code-aaaa-proxy"], networks: ["n1", "n2"], runs: ["1/code"], unattributed: 1 });
   assert.equal(fs.existsSync(path.join(cfg.stateDir, "egress")), false);
 });
 
@@ -160,7 +160,7 @@ test("reap(): an inspect failure (older runtime, or no ref/step label) still rea
   const cfg = tmpCfg();
   const s = stubRun({ ps: { code: 0, stdout: "ah-p-1-code-aaaa\n" }, "inspect --format": { code: 1, stderr: "no such command" } });
   const reaped = await createContainerSandbox(cfg, { runtime: "docker", run: s.run }).reap();
-  assert.deepEqual(reaped, { containers: ["ah-p-1-code-aaaa"], networks: [], runs: [] });
+  assert.deepEqual(reaped, { containers: ["ah-p-1-code-aaaa"], networks: [], runs: [], unattributed: 1 });
 });
 
 test("reap(): runs is deduped — an agent, its service and its proxy from the same run share one entry", async () => {

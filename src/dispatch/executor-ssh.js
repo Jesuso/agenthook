@@ -821,7 +821,9 @@ export function createSshExecutor({ stateKey, remote, spawnPaths, cfg = {} }) {
       const runs = buf
         ? buf.toString("utf8").split("\n").filter(Boolean).map((f) => safePart(path.basename(f, ".pgid")))
         : [];
-      return { containers: [], networks: [], runs };
+      // An ssh run is never eligible for crash-recovery's verdict-apply path regardless
+      // (src/dispatch/recover.js) — `unattributed` only matters for the sandbox executor.
+      return { containers: [], networks: [], runs, unattributed: 0 };
     },
   };
 }
