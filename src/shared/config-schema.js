@@ -317,6 +317,7 @@ export const NO_FORM = /** @type {Record<string, string>} */ ({
   providerConfig: `${DERIVED} (alias of tracker)`,
   pipeline: `${DERIVED} (resolved tracker.pipeline)`,
   multiRepo: `${DERIVED} (true iff repos is declared)`,
+  instructionsFileSet: `${DERIVED} (true iff the raw config set instructionsFile)`,
   dataDir: DERIVED,
   logDir: DERIVED,
   publicUrlFile: DERIVED,

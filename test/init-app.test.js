@@ -3,8 +3,11 @@ import "./_setup.js"; // first: isolate AGENTHOOK_HOME even for single-file `nod
 // permission list printed, and the forge reusing the tracker's App auth.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { githubAppAuthBlock, githubAppPermissionLines, GITHUB_APP_PERMISSIONS, initForgeBlock, preselectTracker, trackerChoiceTitle, missingTokenMessage } from "../src/commands/init.js";
+import { githubAppAuthBlock, githubAppPermissionLines, GITHUB_APP_PERMISSIONS, initForgeBlock, preselectTracker, trackerChoiceTitle, missingTokenMessage, createInstructionFiles } from "../src/commands/init.js";
 import { validateRawConfig } from "../src/config/validate/index.js";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
 test("githubAppAuthBlock: an UPPER_CASE answer is the PEM's env var (a ${VAR} ref); anything else a .pem path", () => {
   assert.deepEqual(githubAppAuthBlock({ appId: "1", installationId: "2", privateKey: "GITHUB_APP_PRIVATE_KEY" }), { type: "app", appId: "1", installationId: "2", privateKey: "${GITHUB_APP_PRIVATE_KEY}" });
@@ -55,6 +58,34 @@ test("missingTokenMessage: names the variable and where init looked for it", () 
   assert.match(msg, /ASANA_TOKEN/);
   assert.match(msg, /\/repo\/\.env/);
   assert.doesNotMatch(msg, /\$\{/); // never echoes a token value — there isn't one to echo here, but guard the shape
+});
+
+test("createInstructionFiles: creates every missing instructionsFile beside the config, seeded from INSTRUCTIONS.example.md; missingInstructions is then empty", async () => {
+  const { missingInstructions } = await import("../src/dispatch/prompt.js");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ah-init-instr-"));
+  const pipeline = [
+    { id: "code", instructionsFile: "./INSTRUCTIONS_CODE.md" },
+    { id: "review", instructionsFile: "./INSTRUCTIONS_REVIEW.md" },
+  ];
+  const created = createInstructionFiles(pipeline, dir);
+  assert.deepEqual(created.sort(), ["INSTRUCTIONS_CODE.md", "INSTRUCTIONS_REVIEW.md"]);
+  assert.ok(fs.existsSync(path.join(dir, "INSTRUCTIONS_CODE.md")));
+  assert.ok(fs.existsSync(path.join(dir, "INSTRUCTIONS_REVIEW.md")));
+  const example = fs.readFileSync("INSTRUCTIONS.example.md", "utf8");
+  assert.equal(fs.readFileSync(path.join(dir, "INSTRUCTIONS_CODE.md"), "utf8"), example);
+  for (const step of pipeline) {
+    const resolved = { ...step, instructionsFile: path.resolve(dir, step.instructionsFile) };
+    assert.deepEqual(missingInstructions({ instructionsFileSet: false, instructionsFile: path.join(dir, "INSTRUCTIONS.md") }, resolved, {}), []);
+  }
+});
+
+test("createInstructionFiles: never overwrites an existing instructions file (byte-identical, not re-created)", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ah-init-instr-"));
+  fs.writeFileSync(path.join(dir, "INSTRUCTIONS_CODE.md"), "my own rubric, don't touch\n");
+  const before = fs.readFileSync(path.join(dir, "INSTRUCTIONS_CODE.md"));
+  const created = createInstructionFiles([{ id: "code", instructionsFile: "./INSTRUCTIONS_CODE.md" }], dir);
+  assert.deepEqual(created, []);
+  assert.deepEqual(fs.readFileSync(path.join(dir, "INSTRUCTIONS_CODE.md")), before);
 });
 
 test("loadEnv: reads a .env into process.env without clobbering an exported var (init relies on it for the tracker token)", async () => {

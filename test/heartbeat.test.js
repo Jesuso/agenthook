@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { createHeartbeat, instructionTargets, listProfiles, resolveProfile } from "../src/heartbeat.js";
+import { createHeartbeat, instructionTargets, listProfiles, resolveProfile, warnMissingInstructions } from "../src/heartbeat.js";
 
 /** @param {object} overrides */
 function baseCfg(overrides = {}) {
@@ -104,6 +104,58 @@ test("all paths come out absolute even from relative fixtures", () => {
   for (const t of instructionTargets(cfg)) {
     assert.equal(t.path, path.resolve(t.path));
   }
+});
+
+// --- warnMissingInstructions (#918): one console.warn per missing configured file, never throws ---
+
+/** @param {() => void} fn */
+function captureWarn(fn) {
+  /** @type {string[]} */
+  const warnings = [];
+  const orig = console.warn;
+  console.warn = (/** @type {string} */ msg) => warnings.push(msg);
+  try {
+    fn();
+  } finally {
+    console.warn = orig;
+  }
+  return warnings;
+}
+
+test("warnMissingInstructions: warns for a missing step file, naming the step; never for soul", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ah-warn-"));
+  const cfg = baseCfg({
+    instructionsFile: path.join(dir, "INSTRUCTIONS.md"), // also missing, but implicit (instructionsFileSet unset)
+    pipeline: [{ id: "code", instructionsFile: path.join(dir, "code.md") }],
+    digest: { soul: path.join(dir, "SOUL.md") }, // also missing — soul is never warned about
+  });
+  const warnings = captureWarn(() => warnMissingInstructions(cfg));
+  assert.equal(warnings.length, 1, warnings.join("\n"));
+  assert.match(warnings[0], /code\.md/);
+  assert.match(warnings[0], /code/);
+  assert.match(warnings[0], /held/);
+});
+
+test("warnMissingInstructions: skips a missing implicit default (instructionsFileSet unset/false)", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ah-warn-"));
+  const cfg = baseCfg({ instructionsFile: path.join(dir, "INSTRUCTIONS.md"), pipeline: [{ id: "code" }] });
+  assert.deepEqual(captureWarn(() => warnMissingInstructions(cfg)), []);
+});
+
+test("warnMissingInstructions: warns for a missing explicitly-set default, naming the step", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ah-warn-"));
+  const cfg = baseCfg({ instructionsFile: path.join(dir, "INSTRUCTIONS.md"), instructionsFileSet: true, pipeline: [{ id: "code" }] });
+  const warnings = captureWarn(() => warnMissingInstructions(cfg));
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /code/);
+});
+
+test("warnMissingInstructions: an existing file produces no warning; never throws", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ah-warn-"));
+  const file = path.join(dir, "code.md");
+  fs.writeFileSync(file, "rules\n");
+  const cfg = baseCfg({ instructionsFile: file, pipeline: [{ id: "code", instructionsFile: file }] });
+  assert.deepEqual(captureWarn(() => warnMissingInstructions(cfg)), []);
 });
 
 // --- listProfiles / resolveProfile: state key (dir) vs label (heartbeat → profile.json → dir) ---

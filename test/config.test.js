@@ -25,6 +25,23 @@ test("installDir resolves to the package root", () => {
   assert.ok(pkg.name.endsWith("/agenthook") || pkg.name === "agenthook", pkg.name);
 });
 
+test("instructionsFileSet: absent in the raw config → false, even though instructionsFile resolves to the implicit default (#918)", () => {
+  const cfg = load([{ id: "code" }])();
+  assert.equal(cfg.instructionsFileSet, false);
+  assert.equal(cfg.instructionsFile, path.join(cfg.configDir, "INSTRUCTIONS.md"));
+});
+
+test("instructionsFileSet: explicitly set in the raw config → true (#918)", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ah-cfg-"));
+  fs.writeFileSync(
+    path.join(dir, "agenthook.config.json"),
+    JSON.stringify({ name: "ah-cfg-test", repoPath: dir, tracker: { type: "asana", pipeline: [{ id: "code" }] }, instructionsFile: "./CUSTOM.md" }),
+  );
+  const cfg = loadConfig({ configPath: path.join(dir, "agenthook.config.json") });
+  assert.equal(cfg.instructionsFileSet, true);
+  assert.equal(cfg.instructionsFile, path.join(dir, "CUSTOM.md"));
+});
+
 test("completeOnMerge on a non-manual step is rejected", () => {
   assert.throws(load([{ id: "code", completeOnMerge: true }]), /completeOnMerge requires manual/);
 });

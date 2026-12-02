@@ -197,7 +197,11 @@ export function loadConfig(opts = {}) {
   cfg.heartbeatFile = path.join(stateDir, "heartbeat.json");
   cfg.controlSock = controlSockPath(stateDir, cfg.stateKey);
 
-  // instructionsFile defaults to one beside the config; resolve relative to it.
+  // instructionsFile defaults to one beside the config; resolve relative to it. Remember
+  // whether the operator actually set it, before the default overwrites the key — the
+  // missing-instructions hold gate (src/dispatch/run-gates.js) only applies to the default
+  // scope when this is true, so hand-built test configs with no instructionsFile keep running.
+  cfg.instructionsFileSet = typeof cfg.instructionsFile === "string" && cfg.instructionsFile.trim() !== "";
   cfg.instructionsFile = resolvePath(cfg.instructionsFile || "./INSTRUCTIONS.md", configDir);
 
   // The Digest's SOUL file defaults to one beside the config, like instructionsFile.

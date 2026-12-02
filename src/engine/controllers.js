@@ -5,6 +5,7 @@ import { createQuotaPacer, evaluateQuota } from "../shared/quota.js";
 import { writeQuota } from "../quota-file.js";
 import { quotaGroupOf } from "../dispatch/harness.js";
 import { diffConfig } from "../config-reload.js";
+import { warnMissingInstructions } from "../heartbeat.js";
 import { buildHarnessing } from "./harnessing.js";
 import { pruneOverrides, heartbeatOverrides } from "../overrides.js";
 
@@ -350,6 +351,7 @@ export function createReloadRequester({ cfg, loadConfig, checkImages, isLocked, 
     });
 
     emit("config_reloaded", "", "", { changed });
+    warnMissingInstructions(cfg);
 
     return { changed, note: `reloaded ${changed.length} key(s)` };
   };

@@ -75,6 +75,34 @@ export function instructionTargets(cfg) {
 }
 
 /**
+ * Warn (once per call) about every configured standing-instructions file that cannot be
+ * read — a step/repo scope always, the default scope only when `cfg.instructionsFileSet`
+ * (an implicit default that's simply absent is normal, not a misconfiguration). Those steps
+ * will be held by the dispatch gate (src/dispatch/run-gates.js), not run with no instructions
+ * (#918). Never exits or throws — called at boot and after a successful config reload.
+ * @param {import('./types/config.js').Config} cfg
+ */
+export function warnMissingInstructions(cfg) {
+  /** @type {ReturnType<typeof instructionTargets>} */
+  let targets;
+  try {
+    targets = instructionTargets(cfg);
+  } catch {
+    return; // a hand-built cfg (e.g. a test fixture) missing instructionsFile — never throw
+  }
+  for (const t of targets) {
+    if (t.scope === "soul") continue;
+    if (t.scope === "default" && !cfg.instructionsFileSet) continue;
+    try {
+      fs.readFileSync(t.path, "utf8");
+    } catch {
+      const who = t.scope === "repo" ? `repo(s) ${t.ids.join(", ")}` : `step(s) ${t.ids.join(", ")}`;
+      console.warn(`[instructions] missing ${t.path} — ${who} will be held until it exists`);
+    }
+  }
+}
+
+/**
  * A heartbeat writer bound to one config. Holds the merged record in memory and
  * flushes the whole thing on every update.
  * @param {import('./types/config.js').Config} cfg

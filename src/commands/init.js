@@ -17,7 +17,7 @@ import { mergeStepCandidates } from "../forges/common.js";
 import { installAh } from "./alias.js";
 import { start } from "./start.js";
 import { claimedPorts, formatSkipped, pickPort, portInUse } from "../port.js";
-import { registryDir } from "../config/locations.js";
+import { registryDir, installDir, resolvePath } from "../config/locations.js";
 import { loadEnv } from "../config/env.js";
 import { tildify } from "../profile.js";
 
@@ -41,6 +41,32 @@ const PLACEHOLDER_PIPELINES = {
   "github-projects": [{ ...base, sourceStatus: "TODO_SOURCE_STATUS", successStatus: "TODO_REVIEW_STATUS", failureStatus: "TODO_BLOCKED_STATUS" }],
   linear: [{ ...base, sourceStatus: "TODO_SOURCE_STATE", successStatus: "TODO_REVIEW_STATE", failureStatus: "TODO_BLOCKED_STATE" }],
 };
+
+/** Create every `instructionsFile` the just-written config references that doesn't already
+ * exist beside it, seeded from the packaged `INSTRUCTIONS.example.md` (same source
+ * `doctor --fix` uses for a missing file, so there is one starter-content template). Never
+ * overwrites an existing file (`wx`; EEXIST counts as already there). Without this, since #918
+ * holds a step whose configured instructionsFile is missing, the first ticket of a fresh
+ * `init` on a real tracker would hold immediately. Returns the relative paths created.
+ * @param {{instructionsFile?: string}[]} pipeline @param {string} configDir @returns {string[]} */
+export function createInstructionFiles(pipeline, configDir) {
+  const template = path.join(installDir, "INSTRUCTIONS.example.md");
+  const created = [];
+  const paths = /** @type {string[]} */ ([...new Set(pipeline.map((s) => s.instructionsFile).filter(Boolean))]);
+  for (const p of paths) {
+    const abs = resolvePath(p, configDir);
+    if (fs.existsSync(abs)) continue;
+    const text = fs.readFileSync(template);
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    try {
+      fs.writeFileSync(abs, text, { flag: "wx" });
+      created.push(path.relative(configDir, abs));
+    } catch (e) {
+      if (e.code !== "EEXIST") throw e;
+    }
+  }
+  return created;
+}
 
 /** The minimal GitHub App permissions per surface (docs/github-app.md), printed when `init`
  * sets up App auth. Events arrive through the repo/org hooks agenthook creates, so the App's
@@ -619,6 +645,7 @@ export async function init(args, opts) {
   fs.writeFileSync(out, JSON.stringify(config, null, 2) + "\n");
   console.log(`\nwrote ${out}`);
   console.log(`state dir will be ${tildify(path.join(registryDir, config.name))}`);
+  const createdInstructions = createInstructionFiles(pipeline, path.dirname(out));
 
   // Opt-in `ah` shortcut. Offer only — never force it (see commands/alias.js).
   const { ah } = await runWizard([{ key: "ah", message: "Add an `ah` shortcut for `agenthook`?", type: "confirm", default: true }]);
@@ -639,7 +666,7 @@ export async function init(args, opts) {
   if (tracker.auth) console.log(`  - GitHub App: see docs/github-app.md (agents still push and comment with their own $GITHUB_TOKEN / gh auth, passed through the agent env allowlist — see agentEnvPassthrough)`);
   if (bindings) console.log(`  - tracker.pipeline is bound to the stages you picked (${pipeline.map((s) => s.id).join(" → ")}) — add more steps for a longer pipeline`);
   else console.log(`  - EDIT tracker.pipeline: replace the TODO_* section gids and add steps`);
-  console.log(`  - drop the per-step instruction files beside the config (e.g. INSTRUCTIONS_CODE.md)`);
+  if (createdInstructions.length) console.log(`  - edit the instruction files just created: ${createdInstructions.join(", ")}`);
   if (config.forge) {
     console.log(`  - forge webhook is served on /forge (auto-created on start; needs ngrok or a stable ingress URL)`);
     if (forgeKey === "gitlab") {

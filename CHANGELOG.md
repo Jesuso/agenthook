@@ -21,6 +21,18 @@ All notable changes to this project are documented here. The format is based on
   normal post-exit path instead, tagged `verdictSource: "recovered"`. Anything less certain —
   stale/missing/unparseable verdict, a live pid, an ssh/remote run, an unverified sandboxed run —
   still fails as "interrupted by restart", unchanged (#919).
+- Fix: a missing configured standing-instructions file (a step's or a repo's `instructionsFile`,
+  or an explicitly-set top-level `instructionsFile`) made the step run with an empty standing-
+  instructions prefix instead of warning anyone — dangerous for a review step, since a reviewer
+  with no rubric tends to advance. The step is now held instead (`blocked`, `outcome:"hold"`, no
+  agent spawned); boot and a successful config reload each log one warning per missing configured
+  file; `agenthook doctor` now says the step will be held, instead of "would run with empty
+  standing instructions", for a configured file. An existing config that points at a file that
+  doesn't exist now holds the step; `agenthook doctor --fix` creates it. `agenthook init` on a
+  real tracker now creates the per-step instruction files it writes into the config (seeded from
+  `INSTRUCTIONS.example.md`, never overwriting an existing file), so a fresh install's first
+  ticket isn't held immediately (#918).
+
 - Fix: Dashboard Home kept a died profile's full card, red border and "stopped unexpectedly" pill
   at the top of the page forever, even weeks after the crash with nothing pending. A died profile
   now keeps that full first-position card only while the death is recent (within 24h) or something

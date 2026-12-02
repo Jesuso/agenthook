@@ -60,6 +60,7 @@
  * @property {string} dataDir
  * @property {string} logDir
  * @property {string} instructionsFile
+ * @property {boolean} [instructionsFileSet]  derived at load; true iff the raw config explicitly set instructionsFile
  * @property {string} publicUrlFile
  * @property {string} pidFile
  * @property {string} heartbeatFile

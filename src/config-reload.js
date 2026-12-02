@@ -17,7 +17,7 @@ const STEP_RELOADABLE = new Set(["harness", "routing", "model", "effort", "escal
 
 /** Keys `loadConfig` derives from `name`/`stateId`/`tracker`/`repos`/`configPath` — never diffed
  * directly; their user-facing source key is flagged instead. */
-const DERIVED = new Set(["installDir", "configDir", "configPath", "stateKey", "stateDir", "dataDir", "logDir", "publicUrlFile", "pidFile", "heartbeatFile", "controlSock", "provider", "providerConfig", "pipeline", "multiRepo"]);
+const DERIVED = new Set(["installDir", "configDir", "configPath", "stateKey", "stateDir", "dataDir", "logDir", "publicUrlFile", "pidFile", "heartbeatFile", "controlSock", "provider", "providerConfig", "pipeline", "multiRepo", "instructionsFileSet"]);
 
 /** @param {unknown} v @returns {Record<string, unknown>} */
 const asRecord = (v) => /** @type {Record<string, unknown>} */ (v);

@@ -128,7 +128,24 @@ test("doctor --fix: a missing instruction file is ⚠ (runs get empty instructio
   fs.rmSync(path.join(root, "INSTRUCTIONS.md"));
   const lints = instructionLints(cfg);
   assert.deepEqual(lints.map((l) => [l.level, l.label]), [["warn", `instructions file exists: ${path.join(root, "INSTRUCTIONS.md")}`]]);
+  assert.match(lints[0].note, /would run with empty standing instructions/, "implicit default: old wording (instructionsFileSet unset)");
   assert.ok(!fs.existsSync(cfg.digest.soul), "no SOUL.md, yet no lint for it");
+});
+
+test("doctor --fix: a missing step.instructionsFile says the step will be held, not that it runs empty (#918)", async () => {
+  const { cfg, root } = cleanProfile();
+  fs.rmSync(path.join(root, "prompts", "CODE.md"));
+  const lints = instructionLints(cfg);
+  const [lint] = lints.filter((l) => l.label.includes("CODE.md"));
+  assert.match(lint.note, /will be held/);
+  assert.doesNotMatch(lint.note, /would run with empty/);
+});
+
+test("doctor --fix: a missing explicitly-set default instructionsFile says the step will be held (#918)", async () => {
+  const { cfg, root } = cleanProfile({ instructionsFile: "./INSTRUCTIONS.md" });
+  fs.rmSync(path.join(root, "INSTRUCTIONS.md"));
+  const [lint] = instructionLints(cfg);
+  assert.match(lint.note, /will be held/);
 });
 
 test("doctor --fix: never overwrites an instruction file (incl. one created after detection)", async () => {
