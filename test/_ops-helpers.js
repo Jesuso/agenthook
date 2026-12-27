@@ -6,11 +6,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createOps } from "../src/ops.js";
+import { createOverlapReleaser } from "../src/engine/recovery.js";
 import { createStore } from "../src/store/index.js";
 import { createQueue } from "../src/queue.js";
 
-/** @param {{adapter?: any, forge?: any, locked?: boolean, pipeline?: any[], killed?: Set<string>, tracker?: any, onEpicChanged?: (reset: () => void) => void, reload?: () => Promise<{changed: string[], note: string}>}} [o] */
-export function setup({ adapter = {}, forge = null, locked = false, pipeline, killed = new Set(), accept = true, queueRun, tracker, onEpicChanged, harnessing, reload } = {}) {
+/** @param {{adapter?: any, forge?: any, locked?: boolean, pipeline?: any[], killed?: Set<string>, tracker?: any, onEpicChanged?: (reset: () => void) => void, reload?: () => Promise<{changed: string[], note: string}>, overlapGuard?: boolean}} [o] */
+export function setup({ adapter = {}, forge = null, locked = false, pipeline, killed = new Set(), accept = true, queueRun, tracker, onEpicChanged, harnessing, reload, overlapGuard } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "agenthook-ops-"));
   const cfg = /** @type {any} */ ({
     name: "t",
@@ -27,13 +28,19 @@ export function setup({ adapter = {}, forge = null, locked = false, pipeline, ki
   const queue = createQueue(1, queueRun ?? (() => new Promise(() => {})), undefined, { onAdd: (j) => store.addQueued(j), onRemove: (j) => store.removeQueued(j) }, {}, harnessing);
   /** @type {string[]} */ const pulls = [];
   /** @type {string[]} */ const left = [];
+  const intake = (jobs, o) => (intaken.push([jobs, o]), accept ? jobs.length : 0);
+  const emit = (e, ref, step, x) => events.push([e, ref, step, x]);
+  const release = overlapGuard ? createOverlapReleaser(store, intake, emit) : undefined;
   const ops = createOps({
     cfg, store, forge, queue,
-    leavePipeline: (ref) => left.push(ref),
+    // overlapGuard: the engine's leavePipeline over the real releaser; else a recording stub
+    leavePipeline: release
+      ? (ref) => (store.clearPredictedPaths(ref), store.clearOverlap(ref), release(ref))
+      : (ref) => left.push(ref),
     adapter: /** @type {any} */ (adapter),
     cancelRun: (ref) => killed.has(ref),
-    intake: (jobs, o) => (intaken.push([jobs, o]), accept ? jobs.length : 0),
-    emit: (e, ref, step, x) => events.push([e, ref, step, x]),
+    intake,
+    emit,
     heartbeat: { update: (p) => beats.push(p) },
     pull: async () => void pulls.push("pull"),
     isLocked: () => locked,

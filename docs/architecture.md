@@ -182,7 +182,8 @@ extra state files are written.
   gated, and a task with no predicted paths passes ungated.
 - **Release.** The lock is freed when the task leaves the pipeline: the manual `drainWorktree`
   step, a drained agent step, a terminal `fail`, a [forge](asana-setup.md#completing-tasks-on-merge-forge)
-  `merged` event, or a run interrupted by a restart. Each waiter is then re-offered to its step
+  `merged` event, a run interrupted by a restart, or an operator `cancel`. If a lock is ever left
+  behind on a failed or cancelled task, `dismiss` frees it. Each waiter is then re-offered to its step
   (dedup `overlap:<blocker>:<ref>`, event `overlap_released`) and goes through the gate again, so it
   may wait again behind a different lock. A released task that is no longer assigned to us, or is
   already completed, is skipped (fail-closed).

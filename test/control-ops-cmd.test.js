@@ -220,6 +220,13 @@ test("dismiss sends {cmd:\"dismiss\", args:{ref}}; --json; refusal; no <ref> sen
     let r = await run(dismiss, { _: ["5"] }, p.configPath);
     assert.deepEqual(p.requests, [{ cmd: "dismiss", args: { ref: "5" } }]);
     assert.match(r.out, /^5 dismissed$/);
+    const freed = await profile("op-dismiss-lock", { ...RESULT.dismiss, releasedLock: true });
+    try {
+      const f = await run(dismiss, { _: ["5"] }, freed.configPath);
+      assert.match(f.out, /^5 dismissed, released its file-overlap lock$/);
+    } finally {
+      freed.server.close();
+    }
     r = await run(dismiss, { _: ["5"], json: true }, p.configPath);
     assert.deepEqual(JSON.parse(r.out), RESULT.dismiss);
     r = await run(dismiss, { _: [] }, p.configPath);
