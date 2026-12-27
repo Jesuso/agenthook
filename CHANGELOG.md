@@ -6,7 +6,9 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
-- Fix: a step without `createsWorktree` (triage, and any other no-worktree step) ran in the
+## [0.17.0] — 2026-12-26
+
+- Changed: a step without `createsWorktree` (triage, and any other no-worktree step) ran in the
   operator's own live checkout (`repo.path`), which nothing ever updated — a checkout that fell
   behind `origin/<default>` could make triage hold valid tickets or spec them against stale code.
   Such a step now runs in a detached, read-only snapshot worktree of the freshly fetched default
@@ -15,7 +17,10 @@ All notable changes to this project are documented here. The format is based on
   `snapshot_stale_base` event rather than holding the ticket. New step key `liveCheckout: true`
   opts a step back into the old behaviour. `agenthook follow` searches the snapshot transcript
   dirs too (#925). A fetch that loses a ref-lock race with a concurrent run is retried once.
-- Fix: epics ignored assignee scoping — with `tracker.assigneeFilter` on (the default), `epics`
+  **Migration:** the snapshot holds committed files only — no installed dependencies, no
+  gitignored or uncommitted files. To keep the old behaviour for a step that needs them, set
+  `"liveCheckout": true` on that step.
+- Changed: epics ignored assignee scoping — with `tracker.assigneeFilter` on (the default), `epics`
   (CLI/MCP), the UI Epics view and the digest listed every epic in the tracker's scope regardless
   of owner, and flagged `readyToClose:true` on epics that belonged to someone else. Asana, GitHub,
   GitHub Projects v2 and Jira now each compute `assignedToUs`/`hasAssignee` on `Epic` and
@@ -25,6 +30,9 @@ All notable changes to this project are documented here. The format is based on
   requires the epic be assigned to us, or unassigned with every ticket ours. Both fail closed: an
   unresolvable identity means no epic is ever `readyToClose`. `assigneeFilter: false` keeps listing
   every epic, as before (#923).
+  **Migration:** an epic that is someone else's and holds none of your tickets is no longer
+  listed, and `epics --ref` on it reports it as not found. To keep the project-wide list, set
+  `tracker.assigneeFilter: false` (this also turns off assignee scoping for tickets).
 - Fix: with `overlapGuard` on, a red-CI bounce that hit the `changes` rework cap (turning into a
   terminal `fail`) never released the ref's file-overlap lock or its `held` entry — every ref
   whose predicted paths overlapped it stayed stuck in `overlap_held` forever, with no operator
@@ -45,7 +53,7 @@ All notable changes to this project are documented here. The format is based on
   normal post-exit path instead, tagged `verdictSource: "recovered"`. Anything less certain —
   stale/missing/unparseable verdict, a live pid, an ssh/remote run, an unverified sandboxed run —
   still fails as "interrupted by restart", unchanged (#919).
-- Fix: a missing configured standing-instructions file (a step's or a repo's `instructionsFile`,
+- Changed: a missing configured standing-instructions file (a step's or a repo's `instructionsFile`,
   or an explicitly-set top-level `instructionsFile`) made the step run with an empty standing-
   instructions prefix instead of warning anyone — dangerous for a review step, since a reviewer
   with no rubric tends to advance. The step is now held instead (`blocked`, `outcome:"hold"`, no
@@ -55,8 +63,8 @@ All notable changes to this project are documented here. The format is based on
   doesn't exist now holds the step; `agenthook doctor --fix` creates it. `agenthook init` on a
   real tracker now creates the per-step instruction files it writes into the config (seeded from
   `INSTRUCTIONS.example.md`, never overwriting an existing file), so a fresh install's first
-  ticket isn't held immediately (#918).
-
+  ticket isn't held immediately (#918). **Migration:** run `agenthook doctor` after upgrading;
+  if it reports a missing instructions file, create it or run `agenthook doctor --fix`.
 - Fix: Dashboard Home kept a died profile's full card, red border and "stopped unexpectedly" pill
   at the top of the page forever, even weeks after the crash with nothing pending. A died profile
   now keeps that full first-position card only while the death is recent (within 24h) or something
@@ -1834,7 +1842,8 @@ First public release, published to npm as **[@jesuso/agenthook](https://www.npmj
 - Webhook signatures verified with constant-time HMAC; handshake secrets stored `0600`.
 - See [SECURITY.md](SECURITY.md) for the threat model and disclosure process.
 
-[Unreleased]: https://github.com/Jesuso/agenthook/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/Jesuso/agenthook/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/Jesuso/agenthook/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/Jesuso/agenthook/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/Jesuso/agenthook/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/Jesuso/agenthook/compare/v0.13.0...v0.14.0
