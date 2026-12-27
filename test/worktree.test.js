@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { ensureWorktree, worktreePath, branchName, branchHead, commitsSince, listWorktrees, remoteMergeBase } from "../src/worktree.js";
+import { ensureWorktree, worktreePath, branchName, branchHead, commitsSince, listWorktrees, remoteMergeBase, ensureSnapshot, removeSnapshot, pruneSnapshots } from "../src/worktree.js";
 
 const ENV = {
   ...process.env,
@@ -29,6 +29,7 @@ function setup() {
   const cfg = /** @type {any} */ ({
     repoPath, worktreePrefix: path.join(root, "wts"), multiRepo: false,
     repos: [{ id: "default", path: repoPath, default: true }], name: "t",
+    stateDir: path.join(root, "state"),
   });
   return { root, origin, repoPath, other, cfg };
 }
@@ -291,6 +292,68 @@ test("remoteMergeBase: a detached main checkout (no local branch name, no origin
     g(s.repoPath, ["symbolic-ref", "--delete", "refs/remotes/origin/HEAD"]);
     g(s.repoPath, ["checkout", "--quiet", "--detach", "HEAD"]);
     assert.equal(remoteMergeBase(s.cfg, { path: s.repoPath }, s.repoPath), null, "nothing to name a default — fail closed");
+  } finally {
+    fs.rmSync(s.root, { recursive: true, force: true });
+  }
+});
+
+test("ensureSnapshot: a checkout behind origin gets a snapshot with the new file, outside repoPath, and the checkout is untouched (#925)", async () => {
+  const s = setup();
+  try {
+    fs.writeFileSync(path.join(s.other, "fresh.txt"), "fresh");
+    g(s.other, ["add", "."]);
+    g(s.other, ["commit", "-m", "fresh"]);
+    g(s.other, ["push", "origin", "HEAD:master"]);
+    const headBefore = g(s.repoPath, ["rev-parse", "HEAD"]);
+    const statusBefore = g(s.repoPath, ["status", "--porcelain"]);
+
+    const snap = await ensureSnapshot(s.cfg, "9", "triage", s.cfg.repos[0]);
+    try {
+      assert.notEqual(path.resolve(snap.dir), path.resolve(s.repoPath));
+      assert.ok(fs.existsSync(path.join(snap.dir, "fresh.txt")), "snapshot cwd contains the new file");
+      assert.equal(snap.base.ref, "origin/master");
+      assert.equal(g(s.repoPath, ["rev-parse", "HEAD"]), headBefore, "main checkout HEAD unchanged");
+      assert.equal(g(s.repoPath, ["status", "--porcelain"]), statusBefore, "main checkout working tree unchanged");
+      assert.equal(snap.fetchError, undefined);
+    } finally {
+      removeSnapshot(s.cfg, snap.dir, s.cfg.repos[0]);
+    }
+    assert.ok(!fs.existsSync(snap.dir), "snapshot dir removed");
+    assert.ok(!listWorktrees(s.cfg, s.repoPath).some((w) => path.resolve(w.path) === path.resolve(snap.dir)), "absent from git worktree list");
+  } finally {
+    fs.rmSync(s.root, { recursive: true, force: true });
+  }
+});
+
+test("ensureSnapshot: a fetch failure runs from the local default branch and reports fetchError, without touching the checkout", async () => {
+  const s = setup();
+  try {
+    g(s.repoPath, ["remote", "set-url", "origin", path.join(s.root, "nope.git")]);
+    const local = g(s.repoPath, ["rev-parse", "master"]);
+    const snap = await ensureSnapshot(s.cfg, "10", "triage", s.cfg.repos[0]);
+    try {
+      assert.equal(snap.base.ref, "master");
+      assert.ok(snap.fetchError, "fetch failure is surfaced for the step's warning event");
+      assert.equal(g(snap.dir, ["rev-parse", "HEAD"]), local);
+    } finally {
+      removeSnapshot(s.cfg, snap.dir, s.cfg.repos[0]);
+    }
+  } finally {
+    fs.rmSync(s.root, { recursive: true, force: true });
+  }
+});
+
+test("pruneSnapshots: removes a leftover snapshot dir and prunes its git worktree admin entry", async () => {
+  const s = setup();
+  try {
+    const snap = await ensureSnapshot(s.cfg, "11", "triage", s.cfg.repos[0]);
+    assert.ok(fs.existsSync(snap.dir));
+    assert.ok(listWorktrees(s.cfg, s.repoPath).some((w) => path.resolve(w.path) === path.resolve(snap.dir)));
+
+    pruneSnapshots(s.cfg);
+
+    assert.ok(!fs.existsSync(snap.dir), "leftover snapshot dir removed");
+    assert.ok(!listWorktrees(s.cfg, s.repoPath).some((w) => path.resolve(w.path) === path.resolve(snap.dir)), "git worktree admin entry pruned");
   } finally {
     fs.rmSync(s.root, { recursive: true, force: true });
   }

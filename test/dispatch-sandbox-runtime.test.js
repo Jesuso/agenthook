@@ -79,7 +79,9 @@ test("sandbox e2e: a run-token adapter (#474) mounts GH_CONFIG_DIR read-only, pa
 });
 
 test("sandbox e2e: a no-worktree claude step (triage) mounts nothing under the host ~/.claude — its transcript goes to a receiver-owned dir", async () => {
-  const h = sandboxHarness([{ id: "triage", env: { CLAUDE_CODE_OAUTH_TOKEN: "tok" } }, { id: "done", manual: true }]);
+  // liveCheckout opts out of the #925 default-branch snapshot, keeping today's behaviour: the
+  // step runs in (and mounts) the operator's own checkout.
+  const h = sandboxHarness([{ id: "triage", liveCheckout: true, env: { CLAUDE_CODE_OAUTH_TOKEN: "tok" } }, { id: "done", manual: true }]);
   g(h.repo, ["worktree", "remove", "--force", path.join(h.root, "wts", "42")]); // no worktree yet: cwd = the main checkout
   try {
     await h.go("triage");
@@ -91,6 +93,25 @@ test("sandbox e2e: a no-worktree claude step (triage) mounts nothing under the h
     assert.ok(!srcs.some((/** @type {string} */ s) => s === hostClaude || s.startsWith(hostClaude + path.sep)), srcs.join("\n"));
     assert.ok(srcs.includes(path.join(h.state, "sandbox-transcripts", h.repo.replace(/[^A-Za-z0-9]/g, "-"))), "the receiver-owned transcript dir");
     assert.ok(run.some((/** @type {string} */ x) => x === `type=bind,src=${h.repo},dst=${h.repo},readonly`), "the main checkout, read-only");
+  } finally {
+    h.restore();
+  }
+});
+
+test("sandbox e2e: a no-worktree claude step (triage), without liveCheckout, runs in a snapshot of the default branch, not the live checkout (#925)", async () => {
+  const h = sandboxHarness([{ id: "triage", env: { CLAUDE_CODE_OAUTH_TOKEN: "tok" } }, { id: "done", manual: true }]);
+  g(h.repo, ["worktree", "remove", "--force", path.join(h.root, "wts", "42")]); // no agent worktree yet
+  try {
+    await h.go("triage");
+    assert.equal(h.advanced[0]?.outcome, "advance");
+    const run = h.calls().find(isAgentRun);
+    assert.ok(run, "the runtime client was spawned");
+    const srcs = run.flatMap((/** @type {string} */ x, /** @type {number} */ i) => (x === "--mount" ? [run[i + 1].split(",")[1].slice("src=".length)] : []));
+    assert.ok(!srcs.includes(h.repo), "never mounts the live checkout");
+    const snapshotBase = path.join(h.state, "snapshots");
+    const snapshotSrc = srcs.find((/** @type {string} */ s) => s.startsWith(snapshotBase + path.sep));
+    assert.ok(snapshotSrc, srcs.join("\n"));
+    assert.equal(fs.existsSync(snapshotSrc), false, "the snapshot was removed again after the run");
   } finally {
     h.restore();
   }

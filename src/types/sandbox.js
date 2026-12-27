@@ -99,7 +99,7 @@
  * @typedef {object} Executor
  * @property {'host'|'sandbox'|'ssh'|string} name
  * @property {string} [host]  the worker host (ssh executor only) — the breaker's unreachable reason and the ssh config-failure refusal name it (#828)
- * @property {(o: {stepId: string, ref: string, worktree: string, hasWorktree: boolean, repoPath: string}) => {cwd: string, worktree: string|undefined, verdictFile: string, hubVerdictFile?: string, configDir?: string}} paths
+ * @property {(o: {stepId: string, ref: string, worktree: string, hasWorktree: boolean, repoPath: string, snapshot?: string}) => {cwd: string, worktree: string|undefined, verdictFile: string, hubVerdictFile?: string, configDir?: string}} paths
  *   the run's paths AS THE AGENT SEES THEM. For host and sandbox these equal the hub's own
  *   `worktree`/`repoPath` (host: `verdictPathFor`; sandbox: `sandboxVerdictPathFor`), and
  *   `hubVerdictFile`/`configDir` are unset — the agent-facing and hub-facing verdict path are the same file.

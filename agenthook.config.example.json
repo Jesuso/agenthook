@@ -38,6 +38,9 @@
     "//pipeline7": "shared across the task's steps; drainWorktree removes it; manual = no agent (entry",
     "//pipeline8": "only runs system actions). Each step's instructionsFile is its standing prompt.",
     "//pipeline9": "Forward motion is all event-driven; `agenthook reconcile` is the only (explicit) poll.",
+    "//pipeline10": "A step with no createsWorktree runs in a read-only snapshot of the fetched default",
+    "//pipeline11": "branch, not your live checkout; set liveCheckout: true on it to opt out (uncommitted",
+    "//pipeline12": "changes and installed deps visible again, at the cost of a possibly stale checkout).",
     "pipeline": [
       {
         "id": "triage",

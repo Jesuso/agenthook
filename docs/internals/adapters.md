@@ -139,7 +139,15 @@ Each lives behind its own one-interface adapter. See `docs/agenthook-v2.md` for 
   (= next step's source, so the move re-triggers the next step) unless the agent's verdict says
   `hold`/`changes`/`fail` (`prevStep()` resolves a `changes` target's default). `worktree.js` is the
   **receiver-owned** worktree (create on `createsWorktree`, `drainWorktree` to remove), keyed by task
-  ref so all steps share one — no globbing. **No implicit polling**: forward motion is event-driven,
+  ref so all steps share one — no globbing. A step with no agent worktree (triage, and any other
+  no-`createsWorktree` step) instead runs in a detached, read-only **snapshot** worktree of the
+  freshly fetched default branch (`ensureSnapshot`/`removeSnapshot`/`pruneSnapshots`, keyed by
+  ref+step, under `<stateDir>/snapshots/<repo.id>/`) rather than the operator's own, possibly stale,
+  checkout (`repo.path`) — the main checkout is never pulled, checked out or reset, only the fetch's
+  remote-tracking ref changes. A step can opt out with `liveCheckout: true` to keep the old
+  behaviour (uncommitted changes and installed deps visible, at the cost of a stale checkout). A
+  fetch failure falls back to the local default branch and emits `snapshot_stale_base`; the step
+  still runs, never held or failed for it. **No implicit polling**: forward motion is event-driven,
   crash recovery reads local `running.json` only, and the only board poll is the explicit
   `agenthook reconcile` command (which also asks the forge for PRs merged while down) — with **one narrow exception**: a step that sets a queue-stage key
   (`queueSectionGid` Asana / `queueStatus` Jira·github-projects·local / `queueLabel` GitHub) opts in

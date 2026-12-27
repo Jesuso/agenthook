@@ -438,7 +438,10 @@ harnesses — stopped / restarted starting runs; `status.quotaPaused` while it h
 the last reading; WITH harnesses a quota reading closes only the harnesses sharing that subscription,
 reported as `harness_down`/`harness_up {cause:"quota"}`), `overlap_held`, `overlap_released`, `epic_skipped`
 (an epic reached a step; no agent ran, nothing moved). There's also
-`coalesced` (a duplicate webhook dropped), hidden unless you pass `types:["coalesced"]`, and
+`snapshot_stale_base {stepId, ref, base, sha, reason}` (a no-worktree step's read-only snapshot
+could not be based on a freshly fetched `origin/<default>` — offline, auth, timeout, no `origin`,
+or the snapshot worktree itself failed to create — so it ran from the local default branch
+instead; the step itself is never held or failed for it), `coalesced` (a duplicate webhook dropped), hidden unless you pass `types:["coalesced"]`, and
 `epic_changed` (GitHub and Jira: an epic's children or type changed; `ref` = the epic — re-read
 `epics`), hidden unless you pass `types:["epic_changed"]`. Full
 catalog with fields: [events.md](events.md).

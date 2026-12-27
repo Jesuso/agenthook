@@ -17,8 +17,8 @@ export function createExecutors({ cfg, sandbox, spawnPaths }) {
   /** @type {import('../types/sandbox.js').Executor} */
   const host = {
     name: "host",
-    paths: ({ stepId, ref, worktree, hasWorktree, repoPath }) => ({
-      cwd: hasWorktree ? worktree : repoPath,
+    paths: ({ stepId, ref, worktree, hasWorktree, repoPath, snapshot }) => ({
+      cwd: hasWorktree ? worktree : (snapshot ?? repoPath),
       worktree: hasWorktree ? worktree : undefined,
       verdictFile: /** @type {NonNullable<typeof spawnPaths>} */ (spawnPaths).verdictPathFor(stepId, ref),
     }),
@@ -29,8 +29,8 @@ export function createExecutors({ cfg, sandbox, spawnPaths }) {
   /** @type {import('../types/sandbox.js').Executor} */
   const sandboxExecutor = {
     name: "sandbox",
-    paths: ({ stepId, ref, worktree, hasWorktree, repoPath }) => ({
-      cwd: hasWorktree ? worktree : repoPath,
+    paths: ({ stepId, ref, worktree, hasWorktree, repoPath, snapshot }) => ({
+      cwd: hasWorktree ? worktree : (snapshot ?? repoPath),
       worktree: hasWorktree ? worktree : undefined,
       verdictFile: /** @type {NonNullable<typeof spawnPaths>} */ (spawnPaths).sandboxVerdictPathFor(stepId, ref),
     }),
