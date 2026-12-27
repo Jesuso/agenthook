@@ -18,6 +18,7 @@ import { fullAutoBanner } from "./banner.js";
 import { retryTrackerCall } from "./boot-retry.js";
 import { createExecutors, reapAll } from "../dispatch/executor.js";
 import { warnMissingInstructions } from "../heartbeat.js";
+import { pruneSnapshots } from "../worktree.js";
 
 /**
  * Re-enqueue jobs that were waiting (queue.json) when the receiver died. Bypasses
@@ -213,6 +214,13 @@ export function createServe(deps) {
         } catch (e) {
           console.error("[recover] remote reap failed (continuing):", e.message);
         }
+      }
+      // Leftover no-worktree snapshots (#925) from a crashed receiver: remove the dirs and
+      // prune git's own admin entries for them. Best-effort, next to the reaps above.
+      try {
+        pruneSnapshots(cfg);
+      } catch (e) {
+        console.error("[boot] snapshot prune failed (continuing):", e.message);
       }
       // Self-heal from LOCAL state only (no board poll — see recoverInterrupted).
       const runningRefs = Object.keys(store.listRunning());

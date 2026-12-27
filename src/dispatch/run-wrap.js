@@ -20,6 +20,7 @@ import { trustedGitDirs, gitSandboxEnv, mergeGitConfigEnv, hostGitFacts, inferre
  * @param {import('../types/agents.js').AgentAdapter} wc.agent
  * @param {string} wc.cwd
  * @param {boolean} wc.hasWorktree
+ * @param {boolean} [wc.snapshot]  cwd is a receiver-owned snapshot of the default branch (#925), not the operator's live checkout — skip the checkout masks, there's nothing of the operator's to hide
  * @param {string} wc.verdictFile
  * @param {string} wc.standing
  * @param {import('../types/tracker.js').RunCredentials|null} wc.creds
@@ -40,7 +41,7 @@ import { trustedGitDirs, gitSandboxEnv, mergeGitConfigEnv, hostGitFacts, inferre
  * @returns {{sandboxedRun: Parameters<import('./spawn.js').Spawn['spawnAgent']>[0]['sandboxed'], prompt: string, refused: string|undefined}}
  */
 export function buildRunWrap(wc) {
-  const { sandboxed, remote, cfg, step, spawnStep, sandbox, agent, cwd, hasWorktree, verdictFile, standing, creds, repo, sandboxImage, forge, meta, spawnEnv, remoteConfigDir, base, logPath, ref, stepId } = wc;
+  const { sandboxed, remote, cfg, step, spawnStep, sandbox, agent, cwd, hasWorktree, snapshot, verdictFile, standing, creds, repo, sandboxImage, forge, meta, spawnEnv, remoteConfigDir, base, logPath, ref, stepId } = wc;
   let { prompt, refused } = wc;
   /** @type {Parameters<import('./spawn.js').Spawn['spawnAgent']>[0]['sandboxed']} */
   let sandboxedRun;
@@ -50,7 +51,7 @@ export function buildRunWrap(wc) {
       // The per-run GH_CONFIG_DIR (#474) is mounted read-only next to the agent's own mounts:
       // a refresh rewrites hosts.yml with an atomic rename, which the container sees because
       // the mount is the directory, not the file.
-      const mounts = sandboxMounts({ cwd, hasWorktree, verdictDir: path.dirname(verdictFile), gitCommonDir: trustedGitDirs(repo.path, cwd).commonDir, agentMounts: own.mounts, credsMount: creds?.env?.GH_CONFIG_DIR, masks: hasWorktree ? [] : checkoutMasks(cwd, { extra: [cfg.configPath, cfg.configPath && path.join(path.dirname(cfg.configPath), ".env")] }) });
+      const mounts = sandboxMounts({ cwd, hasWorktree, verdictDir: path.dirname(verdictFile), gitCommonDir: trustedGitDirs(repo.path, cwd).commonDir, agentMounts: own.mounts, credsMount: creds?.env?.GH_CONFIG_DIR, masks: hasWorktree || snapshot ? [] : checkoutMasks(cwd, { extra: [cfg.configPath, cfg.configPath && path.join(path.dirname(cfg.configPath), ".env")] }) });
       const facts = hostGitFacts(repo.path);
       // When creds already supplies github.com's credential helper and insteadOf rewrite
       // (runGitEnv, under GH_CONFIG_DIR), skip gitSandboxEnv's own copy of those pairs —

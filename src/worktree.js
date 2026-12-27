@@ -22,7 +22,7 @@ import { promisify } from "node:util";
 import fs from "node:fs";
 import path from "node:path";
 import { worktreeDir, legacyWorktreeDir } from "./paths.js";
-import { primaryRepo } from "./repos.js";
+import { primaryRepo, reposOf } from "./repos.js";
 
 /** Prepended to every host git call against a repo a sandboxed agent can write: the agent
  * controls the branch's files, so a `core.hooksPath` pointing into them (husky's `.husky/_`)
@@ -129,8 +129,9 @@ function branchExists(cfg, repo, branch) {
  * Pick the start point for a new agent branch: a freshly fetched `origin/<default>` when
  * possible, else the local default branch. The fetch is async (never block the event loop /
  * webhook ACKs), best-effort, and touches only `refs/remotes/origin/<name>` — never the
- * checkout's branches, index or working tree.
- * @param {{sandbox?: unknown}} cfg @param {string} repo @returns {Promise<{ ref: string, sha: string }>}
+ * checkout's branches, index or working tree. `fetchError` is set (and a warning logged) only
+ * when the fetch itself failed — a caller that needs to tell a human can read it; others ignore it.
+ * @param {{sandbox?: unknown}} cfg @param {string} repo @returns {Promise<{ ref: string, sha: string, fetchError?: string }>}
  */
 async function resolveBase(cfg, repo) {
   const name = defaultBranch(cfg, repo);
@@ -141,20 +142,32 @@ async function resolveBase(cfg, repo) {
   } catch {
     hasOrigin = false;
   }
+  /** @type {string|undefined} */
+  let fetchError;
   if (hasOrigin) {
-    try {
-      await execFileP("git", gitArgv(cfg, repo, ["fetch", "--quiet", "origin", name]), {
+    const fetch = () =>
+      execFileP("git", gitArgv(cfg, repo, ["fetch", "--quiet", "origin", name]), {
         timeout: 10_000,
         env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+      });
+    try {
+      // Runs fetching at once: git rejects the slower ref update. Retry once, else that run
+      // would read the stale local branch although origin is reachable.
+      await fetch().catch((e) => {
+        if (!String(e.stderr).includes("cannot lock ref")) throw e;
+        return fetch();
       });
       git(cfg, repo, ["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${name}`]);
       ref = `origin/${name}`;
     } catch (e) {
-      const msg = String(e.stderr || e.message || e).trim().split("\n")[0];
-      console.warn(`[worktree] fetch origin ${name} failed: ${msg}; basing on local ${name}`);
+      fetchError = String(e.stderr || e.message || e).trim().split("\n")[0];
+      console.warn(`[worktree] fetch origin ${name} failed: ${fetchError}; basing on local ${name}`);
     }
+  } else {
+    fetchError = "no origin remote";
   }
-  return { ref, sha: git(cfg, repo, ["rev-parse", "--short", ref]) };
+  const sha = git(cfg, repo, ["rev-parse", "--short", ref]);
+  return fetchError ? { ref, sha, fetchError } : { ref, sha };
 }
 
 /** The hub-side merge base for a REMOTE (ssh) run's review diff (#826): the worker's clone
@@ -203,6 +216,79 @@ export async function ensureWorktree(cfg, ref, repo = primaryRepo(cfg)) {
   // --no-track: a plain `git push` from the agent must not target origin/<default>.
   git(cfg, repo.path, ["worktree", "add", "--no-track", "-b", branch, worktree, base.ref]);
   return { worktree, branch, created: true, base };
+}
+
+/** Receiver-owned path for a step's read-only snapshot of the default branch: keyed by ref AND
+ * step so two no-worktree steps for the same ref never share one, and placed outside every
+ * `worktreeDir` so it can never collide with an agent worktree (`agent/<ref>`'s own path).
+ * @param {import('./types/config.js').Config} cfg @param {string} ref @param {string} stepId @param {import('./types/config.js').RepoConfig} [repo] */
+export function snapshotPath(cfg, ref, stepId, repo = primaryRepo(cfg)) {
+  return path.join(snapshotBase(cfg, repo), `${safeRef(ref)}-${safeRef(stepId)}`);
+}
+
+/** The dir holding one repo's snapshots (`follow` searches it for their transcripts too).
+ * @param {import('./types/config.js').Config} cfg @param {import('./types/config.js').RepoConfig} [repo] */
+export const snapshotBase = (cfg, repo = primaryRepo(cfg)) => path.join(cfg.stateDir, "snapshots", repo.id);
+
+/**
+ * A detached, read-only snapshot worktree of the repo's default branch for a no-worktree step
+ * (triage and any step without `createsWorktree`), so it reads code committed to `origin/<default>`
+ * instead of whatever the operator's main checkout (`repo.path`) happens to be sitting on. The
+ * main checkout itself is never touched beyond `resolveBase`'s fetch (a remote-tracking ref) —
+ * no pull, checkout, reset or working-tree write in `repo.path`. Any stale dir already at the
+ * snapshot path (e.g. left by a crashed receiver) is removed first.
+ * @param {import('./types/config.js').Config} cfg @param {string} ref @param {string} stepId @param {import('./types/config.js').RepoConfig} [repo]
+ * @returns {Promise<{ dir: string, base: { ref: string, sha: string }, fetchError?: string }>}
+ */
+export async function ensureSnapshot(cfg, ref, stepId, repo = primaryRepo(cfg)) {
+  const dir = snapshotPath(cfg, ref, stepId, repo);
+  if (fs.existsSync(dir)) {
+    try {
+      git(cfg, repo.path, ["worktree", "remove", "--force", dir]);
+    } catch {
+      /* best effort — worktree add below still wins if this partially failed */
+    }
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  fs.mkdirSync(path.dirname(dir), { recursive: true });
+  const { fetchError, ...base } = await resolveBase(cfg, repo.path);
+  git(cfg, repo.path, ["worktree", "add", "--detach", dir, base.ref]);
+  return fetchError ? { dir, base, fetchError } : { dir, base };
+}
+
+/** Remove a snapshot worktree (best-effort — never throws; a step that outlives its usefulness
+ * for this must not fail the run over cleanup).
+ * @param {import('./types/config.js').Config} cfg @param {string} dir @param {import('./types/config.js').RepoConfig} [repo] */
+export function removeSnapshot(cfg, dir, repo = primaryRepo(cfg)) {
+  try {
+    git(cfg, repo.path, ["worktree", "remove", "--force", dir]);
+  } catch {
+    /* best effort */
+  }
+  try {
+    fs.rmSync(dir, { recursive: true, force: true });
+  } catch {
+    /* best effort */
+  }
+}
+
+/** Remove every leftover snapshot dir (a crashed receiver's) and prune git's own admin entries
+ * for them, once per repo. Best-effort — called at boot, next to the sandbox reap.
+ * @param {import('./types/config.js').Config} cfg */
+export function pruneSnapshots(cfg) {
+  for (const repo of reposOf(cfg)) {
+    const base = snapshotBase(cfg, repo);
+    try {
+      fs.rmSync(base, { recursive: true, force: true });
+    } catch (e) {
+      console.error(`[worktree] snapshot prune rm failed for ${repo.id} (continuing):`, e.message);
+    }
+    try {
+      git(cfg, repo.path, ["worktree", "prune"]);
+    } catch (e) {
+      console.error(`[worktree] worktree prune failed for ${repo.id} (continuing):`, e.message);
+    }
+  }
 }
 
 /** Remove the worktree (keeps the branch, which the PR still needs).

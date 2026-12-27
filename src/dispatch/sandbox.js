@@ -70,14 +70,14 @@ export function trustedGitDirs(repoPath, cwd) {
  * dir), with `<common>/config` and `<common>/hooks` overlaid read-only: the host's own git runs
  * against that dir, so an agent-written `core.fsmonitor`/`core.sshCommand`/alias/filter or hook
  * would hand code execution back to the host. `hooks` is created (empty) first when missing, so
- * the agent can't create it. A no-worktree step (triage) gets the main checkout and its git dir
- * read-only. Then the per-run verdict dir (rw) and the agent's own mounts. Creates `hooks`;
+ * the agent can't create it. A no-worktree step (triage) gets its snapshot of the default branch
+ * (or the main checkout, with `liveCheckout`) and the git dir read-only. Then the per-run verdict dir (rw) and the agent's own mounts. Creates `hooks`;
  * throws when `config`/`hooks` is not a regular file/real dir (e.g. a planted symlink). The
  * run-credentials dir (#474, `credsMount`) is mounted read-only next to `agentMounts`: it is a
  * receiver-owned dir under `dataDir`, never a path derived from anything agent-writable, so a
  * refreshed token (an atomic rename on the host) is visible inside the container at the same
  * path (`GH_CONFIG_DIR`). `masks` (from `checkoutMasks`) hide the main checkout's gitignored
- * files from a no-worktree run: the checkout is the operator's, so it holds `.env` and the
+ * files from a run in it: the checkout is the operator's, so it holds `.env` and the
  * profile config, which a fresh worktree never does.
  * @param {{cwd: string, hasWorktree: boolean, verdictDir: string, gitCommonDir?: string, agentMounts?: import('../types/sandbox.js').SandboxMount[], credsMount?: string, masks?: import('../types/sandbox.js').SandboxMount[]}} o
  * @returns {import('../types/sandbox.js').SandboxMount[]}

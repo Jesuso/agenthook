@@ -10,7 +10,7 @@ import { preRunGates } from "./run-gates.js";
 import { buildRunWrap } from "./run-wrap.js";
 import { spawnOptions, deduceVerdict, repairMissingVerdict, runGateLoop } from "./run-turns.js";
 import { peekVerdict } from "./verdict.js";
-import { ensureWorktree, worktreePath, branchName, branchHead, remoteMergeBase } from "../worktree.js";
+import { ensureWorktree, worktreePath, branchName, branchHead, remoteMergeBase, ensureSnapshot, removeSnapshot } from "../worktree.js";
 import { agentFor } from "../agents/index.js";
 import { executorFor } from "./executor.js";
 import { agentSpawnEnv } from "./spawn.js";
@@ -76,11 +76,30 @@ export function createStep(ctx) {
     // A remote harness's run (#689, experimental): like a sandboxed run, its verdict needs the
     // untrusted-writer guard, and it never goes through the profile's own sandbox wrap.
     const remote = executor.name === "ssh";
+
+    // A step with no agent worktree (triage, and any other no-worktree step) otherwise runs in
+    // the operator's live main checkout (repo.path), uncommitted changes and all, and nothing
+    // ever updates that checkout (#925). A detached, read-only snapshot of the fetched default
+    // branch stands in for it instead, unless the step opted out (`liveCheckout`) or runs over
+    // ssh (the remote harness exports its own tree). Removed on every exit path below.
+    /** @type {string|undefined} */
+    let snapshotDir;
+    if (!hasWorktree && !step.createsWorktree && !step.liveCheckout && !remote) {
+      try {
+        const snap = await ensureSnapshot(cfg, job.ref, step.id, repo);
+        snapshotDir = snap.dir;
+        if (snap.fetchError) emit?.("snapshot_stale_base", job.ref, step.id, { base: snap.base.ref, sha: snap.base.sha, reason: snap.fetchError });
+      } catch (e) {
+        console.error(`[worktree] snapshot failed for ${job.ref} (falling back to the live checkout): ${e.message}`);
+        emit?.("snapshot_stale_base", job.ref, step.id, { base: "repoPath", sha: "", reason: `snapshot failed: ${e.message}` });
+      }
+    }
+    try {
     // One verdict file per run, under the state dir. `verdictFile` is what the AGENT sees (the
     // prompt, AGENTHOOK_VERDICT_FILE); for host/sandbox that's also the file the hub reads, but a
     // remote executor's agent-facing path lives on the worker, so `hubVerdictFile` names the local
     // copy `done()` writes back — every hub-side read/guard/clear below targets that instead.
-    const { cwd, worktree: promptWorktree, verdictFile, hubVerdictFile, configDir: remoteConfigDir } = executor.paths({ stepId: step.id, ref: job.ref, worktree, hasWorktree, repoPath: repo.path });
+    const { cwd, worktree: promptWorktree, verdictFile, hubVerdictFile, configDir: remoteConfigDir } = executor.paths({ stepId: step.id, ref: job.ref, worktree, hasWorktree, repoPath: repo.path, snapshot: snapshotDir });
     const localVerdictFile = hubVerdictFile ?? verdictFile;
     // Clear any stale one first so a crashed prior run can't leave a verdict the agent didn't
     // write this time. A sandboxed run gets its own dir — the only part of the state dir its
@@ -159,7 +178,8 @@ export function createStep(ctx) {
       language: cfg.language,
       nonce: newNonce(),
       ...(remoteCtx ? { remote: remoteCtx } : {}),
-      ...(cfg.multiRepo ? { repo: { id: repo.id, path: repo.path } } : {}),
+      // A snapshot run names the snapshot it sits in: the checkout may be stale (and isn't mounted in a sandbox).
+      ...(cfg.multiRepo ? { repo: { id: repo.id, path: snapshotDir ?? repo.path } } : {}),
     });
     let prompt = standing ? `${standing}\n\n=== TICKET ===\n\n${base}` : base;
 
@@ -235,7 +255,7 @@ export function createStep(ctx) {
     // The sandbox/remote wrap (run-wrap.js): builds the box-run descriptor spawnAgent's
     // `sandboxed` option carries, and applies the #731 standing-text dedupe to `prompt` when the
     // agent's own hook already wrote the standing text into an instructions file.
-    const wrapped = buildRunWrap({ sandboxed, remote, cfg, step, spawnStep, sandbox, agent, cwd, hasWorktree, verdictFile, standing, creds, repo, sandboxImage, forge, meta, spawnEnv, remoteConfigDir, base, prompt, logPath, ref: job.ref, stepId: step.id, worktree, branch, refused });
+    const wrapped = buildRunWrap({ sandboxed, remote, cfg, step, spawnStep, sandbox, agent, cwd, hasWorktree, snapshot: !!snapshotDir, verdictFile, standing, creds, repo, sandboxImage, forge, meta, spawnEnv, remoteConfigDir, base, prompt, logPath, ref: job.ref, stepId: step.id, worktree, branch, refused });
     const sandboxedRun = wrapped.sandboxedRun;
     prompt = wrapped.prompt;
     refused = wrapped.refused;
@@ -343,7 +363,13 @@ export function createStep(ctx) {
     // Pacing (finish.js): a remote run's subscription-quota reading is the worker's, not paced
     // by this hub (#689). `sandboxed` here also covers a remote run — its verdict needs the same
     // untrusted-writer guard finish.js applies before trusting a container's.
-    return finishStep(job, { step, spawnStep, harnessField, task, repo, hasWorktree, cwd: remote ? cwd : undefined, verdictFile: localVerdictFile, findings, logPath, model, startedAt, maxMinutes, agent, refused, preflightDown, spawnError, unreachable, sshConfigFailure, noOutput, apiDown, errorLine, agentEnv, energyRun, code, result, quota: remote ? null : quota, turnStats, timedOut, sandboxed: executor.name !== "host", remote, hubWorktree: hasWorktree ? worktree : undefined, branch, sandboxReport, headSha, lastText, repair, deduced, gate });
+    return await finishStep(job, { step, spawnStep, harnessField, task, repo, hasWorktree, cwd: remote ? cwd : undefined, verdictFile: localVerdictFile, findings, logPath, model, startedAt, maxMinutes, agent, refused, preflightDown, spawnError, unreachable, sshConfigFailure, noOutput, apiDown, errorLine, agentEnv, energyRun, code, result, quota: remote ? null : quota, turnStats, timedOut, sandboxed: executor.name !== "host", remote, hubWorktree: hasWorktree ? worktree : undefined, branch, sandboxReport, headSha, lastText, repair, deduced, gate });
+    } finally {
+      // Repair/gate turns above resume the same session in the same cwd, so the snapshot must
+      // outlive them — removed only once this run (clean exit, fail, timeout, cancel, spawn
+      // error, or a throw) has fully settled.
+      if (snapshotDir) removeSnapshot(cfg, snapshotDir, repo);
+    }
   }
 
   return { runStep };

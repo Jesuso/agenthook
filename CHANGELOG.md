@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+- Fix: a step without `createsWorktree` (triage, and any other no-worktree step) ran in the
+  operator's own live checkout (`repo.path`), which nothing ever updated — a checkout that fell
+  behind `origin/<default>` could make triage hold valid tickets or spec them against stale code.
+  Such a step now runs in a detached, read-only snapshot worktree of the freshly fetched default
+  branch instead (removed again on every exit path); the live checkout itself is never pulled,
+  checked out or reset. A fetch failure falls back to the local default branch and emits a
+  `snapshot_stale_base` event rather than holding the ticket. New step key `liveCheckout: true`
+  opts a step back into the old behaviour. `agenthook follow` searches the snapshot transcript
+  dirs too (#925). A fetch that loses a ref-lock race with a concurrent run is retried once.
 - Fix: epics ignored assignee scoping — with `tracker.assigneeFilter` on (the default), `epics`
   (CLI/MCP), the UI Epics view and the digest listed every epic in the tracker's scope regardless
   of owner, and flagged `readyToClose:true` on epics that belonged to someone else. Asana, GitHub,

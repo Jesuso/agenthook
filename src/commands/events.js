@@ -23,7 +23,7 @@ export const VALID_EVENTS = new Set([
   "followup_pending", "followup_due", "followup_done",
   "overlap_held", "overlap_released", "quota_pause", "quota_resume",
   "digest_start", "digest_end", "summary_end",
-  "restart_requested", "restarting", "decommission_requested", "decommissioning", "sandbox_reaped",
+  "restart_requested", "restarting", "decommission_requested", "decommissioning", "sandbox_reaped", "snapshot_stale_base",
   "harness_down", "harness_up",
   "config_reloaded",
   "daemon_down",

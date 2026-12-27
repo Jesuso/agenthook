@@ -31,7 +31,7 @@
  * anything, and path rules cover the agent's file tools, not a subprocess that opens files itself.
  * @typedef {object} StepPolicy
  * @property {string[]} [commands]  command prefixes, word-boundary matched (`"npm test"` covers `npm test -- foo`)
- * @property {string[]} [paths]     gitignore-style globs relative to the run's cwd (the worktree, or the main checkout on a no-worktree step)
+ * @property {string[]} [paths]     gitignore-style globs relative to the run's cwd (the worktree; on a no-worktree step its snapshot, or the main checkout with `liveCheckout`)
  */
 
 /**
@@ -55,6 +55,7 @@
  * @property {string} [instructionsFile]       standing instructions for this step (abs after loadConfig); defaults to cfg.instructionsFile
  * @property {boolean} [createsWorktree]       system creates the shared worktree before the agent runs
  * @property {boolean} [drainWorktree]         system removes the worktree after the step
+ * @property {boolean} [liveCheckout]          no-worktree steps only (#925): skip the read-only snapshot of the fetched default branch and run in the operator's live checkout as before
  * @property {boolean} [manual]                no agent; entering the step only runs system actions
  * @property {boolean} [completeOnMerge]       manual steps only, at most one: a forge merge event moves the task INTO this step (then marks it completed)
  * @property {string} [model]                  per-step `claude --model` override

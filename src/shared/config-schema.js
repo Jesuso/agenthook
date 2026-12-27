@@ -204,6 +204,7 @@ export const CONFIG_SCHEMA = [
   step("gateTimeoutMinutes", "number", "Gate timeout (min)", "Kill the gate and count it as a veto after this many minutes.", { default: 10, min: 1, advanced: true }),
   step("createsWorktree", "boolean", "Creates worktree", "Create the task's shared git worktree before the agent runs."),
   step("drainWorktree", "boolean", "Removes worktree", "Remove the task's worktree after this step."),
+  step("liveCheckout", "boolean", "Run in the live checkout", "No-worktree steps only: run in your own checkout, not a snapshot (may be stale, keeps deps/gitignored files).", { advanced: true }),
   step("sourceSectionGid", "string", "Source section", "Asana section whose tasks fire this step.", { scope: ["asana"] }),
   step("successSectionGid", "string", "Success section", "Asana section a clean finish (advance) moves the task to.", { scope: ["asana"] }),
   step("failureSectionGid", "string", "Failure section", "Asana section a failed or interrupted run moves the task to.", { scope: ["asana"] }),
