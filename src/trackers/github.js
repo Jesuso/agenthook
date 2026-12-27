@@ -74,10 +74,11 @@ export function epicChangeFromEvent(kind, ev, { epicType, epicLabel, repoApiUrl 
   return null;
 }
 
-/** Rows that ARE epics (typed or labelled), PRs dropped, deduped by number. Pure —
- * drives listEpics. @param {any[]} items @param {string} epicType @param {string} epicLabel
+/** Rows that ARE epics (typed or labelled), PRs dropped, deduped by number. Drives
+ * listEpics. @param {any[]} items @param {string} epicType @param {string} epicLabel
+ * @param {(issue: object) => boolean} issueIsOurs
  * @returns {import('../types/tracker.js').Epic[]} */
-export function mapEpics(items, epicType, epicLabel) {
+export function mapEpics(items, epicType, epicLabel, issueIsOurs) {
   /** @type {import('../types/tracker.js').Epic[]} */
   const out = [];
   const seen = new Set();
@@ -94,6 +95,8 @@ export function mapEpics(items, epicType, epicLabel) {
       displayId: `#${ref}`,
       status: it.state === "closed" ? "closed" : "open",
       completed: it.state === "closed",
+      assignedToUs: issueIsOurs(it),
+      hasAssignee: it.assignee != null || (Array.isArray(it.assignees) && it.assignees.length > 0),
     });
   }
   return out;
@@ -107,8 +110,9 @@ export function mapEpics(items, epicType, epicLabel) {
  * view → untracked; also never joins a local row with the same bare number). Pure — drives
  * listEpicTickets.
  * @param {any[]} items @param {string} repoApiUrl @param {Map<string,string>} stageLabels
+ * @param {(issue: object) => boolean} issueIsOurs
  * @returns {import('../types/tracker.js').EpicTicket[]} */
-export function mapEpicTickets(items, repoApiUrl, stageLabels) {
+export function mapEpicTickets(items, repoApiUrl, stageLabels, issueIsOurs) {
   /** @type {import('../types/tracker.js').EpicTicket[]} */
   const out = [];
   for (const it of Array.isArray(items) ? items : []) {
@@ -133,7 +137,7 @@ export function mapEpicTickets(items, repoApiUrl, stageLabels) {
         }
       }
     }
-    out.push({ ref, displayId, name: it.title, completed: it.state === "closed", stage, url: it.html_url ?? null });
+    out.push({ ref, displayId, name: it.title, completed: it.state === "closed", stage, url: it.html_url ?? null, assignedToUs: issueIsOurs(it) });
   }
   return out;
 }
@@ -292,6 +296,19 @@ export function createGithubAdapter(cfg, store) {
     const logins = [issue?.assignee?.login, ...((issue?.assignees || []).map((/** @type {any} */ a) => a?.login))];
     for (const l of logins) if (l && (await isOurs(l))) return true;
     return false;
+  }
+  /** issueIsOurs as a sync predicate for the epic mappers: our identity is resolved once per
+   * call, so a failing lookup isn't retried for every row (nothing is ours then).
+   * @returns {Promise<(issue: object) => boolean>} */
+  async function epicOwnership() {
+    if (!scopeToUser) return () => true;
+    let me = "";
+    try {
+      me = norm(await ourLogin());
+    } catch (e) {
+      console.error(`[user] could not resolve our login (failing closed):`, e instanceof Error ? e.message : e);
+    }
+    return (/** @type {{ assignee?: { login?: string }|null, assignees?: Array<{ login?: string }|null> }} */ issue) => !!me && [issue.assignee, ...(issue.assignees || [])].some((a) => !!a?.login && norm(a.login) === me);
   }
 
   /** @param {string} id */
@@ -922,7 +939,7 @@ export function createGithubAdapter(cfg, store) {
             }
           }
         }
-        return mapEpics([...byLabel, ...byType], epicType, epicLabel);
+        return mapEpics([...byLabel, ...byType], epicType, epicLabel, await epicOwnership());
       } catch (e) {
         console.warn(`[epics] listEpics failed:`, e instanceof Error ? e.message : e, "— returning []");
         return [];
@@ -935,7 +952,7 @@ export function createGithubAdapter(cfg, store) {
     async listEpicTickets(epicRef) {
       try {
         const items = await pagedIssues(`${repoPath()}/issues/${epicRef}/sub_issues`, "");
-        return mapEpicTickets(items, repoApiUrl(), pipelineLabels());
+        return mapEpicTickets(items, repoApiUrl(), pipelineLabels(), await epicOwnership());
       } catch (e) {
         console.warn(`[epics] listEpicTickets(${epicRef}) failed:`, e instanceof Error ? e.message : e, "— returning []");
         return [];

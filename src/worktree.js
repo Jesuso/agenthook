@@ -145,10 +145,17 @@ async function resolveBase(cfg, repo) {
   /** @type {string|undefined} */
   let fetchError;
   if (hasOrigin) {
-    try {
-      await execFileP("git", gitArgv(cfg, repo, ["fetch", "--quiet", "origin", name]), {
+    const fetch = () =>
+      execFileP("git", gitArgv(cfg, repo, ["fetch", "--quiet", "origin", name]), {
         timeout: 10_000,
         env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+      });
+    try {
+      // Runs fetching at once: git rejects the slower ref update. Retry once, else that run
+      // would read the stale local branch although origin is reachable.
+      await fetch().catch((e) => {
+        if (!String(e.stderr).includes("cannot lock ref")) throw e;
+        return fetch();
       });
       git(cfg, repo, ["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${name}`]);
       ref = `origin/${name}`;

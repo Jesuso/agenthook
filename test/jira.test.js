@@ -373,13 +373,14 @@ test("mapEpicFields: an Epic is itself an epic; a Story under an Epic gets .epic
   assert.deepEqual(mapEpicFields(sub, undefined, base), { isEpic: false });
 });
 
-test("mapEpics / mapEpicTickets: status, done-category completion, subtasks dropped", () => {
+test("mapEpics / mapEpicTickets: status, done-category completion, subtasks dropped", async () => {
   const base = "https://acme.atlassian.net";
+  const alwaysOurs = () => true;
   assert.deepEqual(
-    mapEpics([{ key: "A-1", fields: { summary: "E", status: { name: "In Progress", statusCategory: { key: "indeterminate" } } } }, { key: "A-9", fields: { summary: "Old", status: { name: "Done", statusCategory: { key: "done" } } } }], base),
+    mapEpics([{ key: "A-1", fields: { summary: "E", status: { name: "In Progress", statusCategory: { key: "indeterminate" } } } }, { key: "A-9", fields: { summary: "Old", status: { name: "Done", statusCategory: { key: "done" } } } }], base, alwaysOurs),
     [
-      { ref: "A-1", name: "E", url: `${base}/browse/A-1`, displayId: "A-1", status: "In Progress", completed: false },
-      { ref: "A-9", name: "Old", url: `${base}/browse/A-9`, displayId: "A-9", status: "Done", completed: true },
+      { ref: "A-1", name: "E", url: `${base}/browse/A-1`, displayId: "A-1", status: "In Progress", completed: false, assignedToUs: true, hasAssignee: false },
+      { ref: "A-9", name: "Old", url: `${base}/browse/A-9`, displayId: "A-9", status: "Done", completed: true, assignedToUs: true, hasAssignee: false },
     ],
   );
   assert.deepEqual(
@@ -390,10 +391,11 @@ test("mapEpics / mapEpicTickets: status, done-category completion, subtasks drop
         { key: "A-4", fields: { summary: "B", issuetype: { name: "Bug", hierarchyLevel: 0 }, status: { name: "Done", statusCategory: { key: "done" } } } },
       ],
       base,
+      alwaysOurs,
     ),
     [
-      { ref: "A-2", displayId: "A-2", name: "S", completed: false, stage: "QA", url: `${base}/browse/A-2` },
-      { ref: "A-4", displayId: "A-4", name: "B", completed: true, stage: "Done", url: `${base}/browse/A-4` },
+      { ref: "A-2", displayId: "A-2", name: "S", completed: false, stage: "QA", url: `${base}/browse/A-2`, assignedToUs: true },
+      { ref: "A-4", displayId: "A-4", name: "B", completed: true, stage: "Done", url: `${base}/browse/A-4`, assignedToUs: true },
     ],
   );
 });

@@ -1,6 +1,6 @@
 // Map a task ref back to the Claude session(s) an agent ran for it, and enumerate
 // recent agent runs from the per-run logs. The receiver launches `claude -p` with
-// cwd = the task's WORKTREE (dispatch.js: `cwd = hasWorktree ? worktree : repoPath`),
+// cwd = the task's WORKTREE (dispatch.js: `cwd = hasWorktree ? worktree : snapshot ?? repoPath`),
 // and Claude keys a transcript dir by its launch cwd mangle — so a ref's sessions
 // live under mangle(worktreePath(cfg, ref)), NOT the repo's mangle. The transcript layout
 // comes from each agent adapter the profile runs (`sessions`, src/agents/) — the profile's

@@ -14,7 +14,17 @@ All notable changes to this project are documented here. The format is based on
   checked out or reset. A fetch failure falls back to the local default branch and emits a
   `snapshot_stale_base` event rather than holding the ticket. New step key `liveCheckout: true`
   opts a step back into the old behaviour. `agenthook follow` searches the snapshot transcript
-  dirs too (#925).
+  dirs too (#925). A fetch that loses a ref-lock race with a concurrent run is retried once.
+- Fix: epics ignored assignee scoping — with `tracker.assigneeFilter` on (the default), `epics`
+  (CLI/MCP), the UI Epics view and the digest listed every epic in the tracker's scope regardless
+  of owner, and flagged `readyToClose:true` on epics that belonged to someone else. Asana, GitHub,
+  GitHub Projects v2 and Jira now each compute `assignedToUs`/`hasAssignee` on `Epic` and
+  `assignedToUs` on `EpicTicket` from data they already fetch (no extra API calls, no raw assignee
+  id/login on the type). The live epics list now shows only an epic assigned to us, one with at
+  least one of our tickets, or an unassigned epic with no tickets yet; `readyToClose` additionally
+  requires the epic be assigned to us, or unassigned with every ticket ours. Both fail closed: an
+  unresolvable identity means no epic is ever `readyToClose`. `assigneeFilter: false` keeps listing
+  every epic, as before (#923).
 - Fix: with `overlapGuard` on, a red-CI bounce that hit the `changes` rework cap (turning into a
   terminal `fail`) never released the ref's file-overlap lock or its `held` entry — every ref
   whose predicted paths overlapped it stayed stuck in `overlap_held` forever, with no operator

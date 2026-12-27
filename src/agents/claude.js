@@ -476,8 +476,8 @@ export const claude = {
   // Sandboxed: only this run's transcript dir is shared (at the container HOME's
   // `.claude/projects/<mangle(cwd)>`, where claude writes it), so follow/resume read it on the
   // host. Never ~/.claude or ~/.claude.json — other projects' transcripts and the OAuth
-  // credentials stay on the host. A cwd the run doesn't own (no-worktree: the main checkout)
-  // gets a receiver-owned dir instead: the host's dir for that cwd holds the operator's own
+  // credentials stay on the host. A cwd the run doesn't own (no-worktree: a snapshot, or the main
+  // checkout) gets a receiver-owned dir instead: the host's dir for the main checkout holds the operator's own
   // sessions and auto-memory, which a hostile ticket must neither read nor plant into.
   sandbox({ cfg, cwd, ownsCwd, home }) {
     const dir = ownsCwd ? claudeProjectDir(cwd) : sandboxClaudeProjectDir(cfg.stateDir, cwd);

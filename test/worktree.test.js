@@ -211,6 +211,35 @@ test("listWorktrees: a remote-harness cfg is HOST_GIT_SAFE-hardened on the actua
   }
 });
 
+test("ensureSnapshot: a fetch that loses the ref lock to a concurrent run is retried once, not treated as stale (#925)", async () => {
+  const s = setup();
+  const realGit = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+  // A fake `git` whose first fetch fails the way a lost ref-update race does.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ah-git-lock-"));
+  const failed = path.join(dir, "failed");
+  fs.writeFileSync(
+    path.join(dir, "git"),
+    `#!/bin/sh\ncase " $* " in *" fetch "*) if [ ! -e '${failed}' ]; then : > '${failed}'; echo "error: cannot lock ref 'refs/remotes/origin/master': is at a but expected b" >&2; exit 1; fi;; esac\nexec '${realGit}' "$@"\n`,
+    { mode: 0o755 },
+  );
+  const savedPath = process.env.PATH;
+  process.env.PATH = `${dir}${path.delimiter}${savedPath}`;
+  try {
+    const snap = await ensureSnapshot(s.cfg, "13", "triage", s.cfg.repos[0]);
+    try {
+      assert.ok(fs.existsSync(failed), "the first fetch did fail");
+      assert.equal(snap.base.ref, "origin/master");
+      assert.equal(snap.fetchError, undefined);
+    } finally {
+      removeSnapshot(s.cfg, snap.dir, s.cfg.repos[0]);
+    }
+  } finally {
+    process.env.PATH = savedPath;
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(s.root, { recursive: true, force: true });
+  }
+});
+
 // --- branchHead / commitsSince (#680): the deduced-verdict ladder's git reads, fail-closed ---
 
 test("branchHead: the branch's current HEAD sha; null on any git error", async () => {

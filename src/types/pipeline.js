@@ -31,7 +31,7 @@
  * anything, and path rules cover the agent's file tools, not a subprocess that opens files itself.
  * @typedef {object} StepPolicy
  * @property {string[]} [commands]  command prefixes, word-boundary matched (`"npm test"` covers `npm test -- foo`)
- * @property {string[]} [paths]     gitignore-style globs relative to the run's cwd (the worktree, or the main checkout on a no-worktree step)
+ * @property {string[]} [paths]     gitignore-style globs relative to the run's cwd (the worktree; on a no-worktree step its snapshot, or the main checkout with `liveCheckout`)
  */
 
 /**

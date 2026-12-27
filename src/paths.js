@@ -6,7 +6,8 @@ import { primaryRepo } from "./repos.js";
 
 // Claude Code keys a session transcript dir by its launch cwd, mangling every
 // non-alphanumeric char to '-' (/home/me/repo -> -home-me-repo). The receiver
-// launches `claude -p` with cwd = repoPath, so transcripts live under that mangle.
+// launches `claude -p` with cwd = the worktree, a no-worktree step's snapshot, or repoPath
+// (`liveCheckout`), so transcripts live under that cwd's mangle.
 /** @param {string} p */
 export const mangle = (p) => p.replace(/[^A-Za-z0-9]/g, "-");
 

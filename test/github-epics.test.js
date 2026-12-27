@@ -160,7 +160,8 @@ test("isEpicIssue: typed, labelled (any case), custom type/label, plain parent i
   assert.equal(isEpicIssue({ labels: [{ name: "epic" }] }, "Initiative", "big"), false);
 });
 
-test("mapEpics: typed + labelled fixtures each listed once (dedupe by number), PRs dropped, closed → status/completed", () => {
+test("mapEpics: typed + labelled fixtures each listed once (dedupe by number), PRs dropped, closed → status/completed", async () => {
+  const alwaysOurs = () => true;
   const epics = mapEpics(
     [
       { number: 1, title: "A", html_url: "ua", state: "open", type: { name: "Epic" } },
@@ -171,16 +172,38 @@ test("mapEpics: typed + labelled fixtures each listed once (dedupe by number), P
     ],
     "Epic",
     "epic",
+    alwaysOurs,
   );
   assert.deepEqual(epics, [
-    { ref: "1", name: "A", url: "ua", displayId: "#1", status: "open", completed: false },
-    { ref: "2", name: "B", url: "ub", displayId: "#2", status: "closed", completed: true },
+    { ref: "1", name: "A", url: "ua", displayId: "#1", status: "open", completed: false, assignedToUs: true, hasAssignee: false },
+    { ref: "2", name: "B", url: "ub", displayId: "#2", status: "closed", completed: true, assignedToUs: true, hasAssignee: false },
   ]);
 });
 
-test("mapEpicTickets: in-pipeline stage, no-pipeline-label same-repo, other-repo, PR dropped, closed", () => {
+test("mapEpics: assignedToUs/hasAssignee come from the issue's assignee/assignees", async () => {
+  const notOurs = () => false;
+  const epics = mapEpics(
+    [
+      { number: 1, title: "A", html_url: "ua", state: "open", type: { name: "Epic" }, assignee: { login: "someone" } },
+      { number: 2, title: "B", html_url: "ub", state: "open", type: { name: "Epic" }, assignees: [{ login: "someone" }] },
+    ],
+    "Epic",
+    "epic",
+    notOurs,
+  );
+  assert.deepEqual(
+    epics.map((e) => [e.ref, e.assignedToUs, e.hasAssignee]),
+    [
+      ["1", false, true],
+      ["2", false, true],
+    ],
+  );
+});
+
+test("mapEpicTickets: in-pipeline stage, no-pipeline-label same-repo, other-repo, PR dropped, closed", async () => {
   const stageLabels = new Map([["agent:review", "agent:review"]]);
   const repoApiUrl = "https://api.github.com/repos/o/r";
+  const alwaysOurs = () => true;
   const tickets = mapEpicTickets(
     [
       { number: 10, title: "in pipeline", state: "open", repository_url: repoApiUrl, html_url: "https://github.com/o/r/issues/10", labels: [{ name: "agent:review" }] },
@@ -190,17 +213,21 @@ test("mapEpicTickets: in-pipeline stage, no-pipeline-label same-repo, other-repo
     ],
     repoApiUrl,
     stageLabels,
+    alwaysOurs,
   );
   assert.deepEqual(tickets, [
-    { ref: "10", displayId: "#10", name: "in pipeline", completed: false, stage: "agent:review", url: "https://github.com/o/r/issues/10" },
-    { ref: "11", displayId: "#11", name: "no stage", completed: false, stage: "", url: "https://github.com/o/r/issues/11" },
-    { ref: "o/other#12", displayId: "o/other#12", name: "other repo", completed: true, stage: null, url: "https://github.com/o/other/issues/12" },
+    { ref: "10", displayId: "#10", name: "in pipeline", completed: false, stage: "agent:review", url: "https://github.com/o/r/issues/10", assignedToUs: true },
+    { ref: "11", displayId: "#11", name: "no stage", completed: false, stage: "", url: "https://github.com/o/r/issues/11", assignedToUs: true },
+    { ref: "o/other#12", displayId: "o/other#12", name: "other repo", completed: true, stage: null, url: "https://github.com/o/other/issues/12", assignedToUs: true },
   ]);
   assert.equal(ticketBucket(tickets[1], null, [], false), "backlog");
-  const openOtherRepo = mapEpicTickets(
-    [{ number: 20, title: "other repo open", state: "open", repository_url: "https://api.github.com/repos/o/other" }],
-    repoApiUrl,
-    stageLabels,
+  const openOtherRepo = (
+    mapEpicTickets(
+      [{ number: 20, title: "other repo open", state: "open", repository_url: "https://api.github.com/repos/o/other" }],
+      repoApiUrl,
+      stageLabels,
+      alwaysOurs,
+    )
   )[0];
   assert.equal(ticketBucket(openOtherRepo, null, [], false), "untracked");
 });
