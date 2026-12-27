@@ -162,7 +162,7 @@ test("isEpicIssue: typed, labelled (any case), custom type/label, plain parent i
 
 test("mapEpics: typed + labelled fixtures each listed once (dedupe by number), PRs dropped, closed → status/completed", async () => {
   const alwaysOurs = () => true;
-  const epics = await mapEpics(
+  const epics = mapEpics(
     [
       { number: 1, title: "A", html_url: "ua", state: "open", type: { name: "Epic" } },
       { number: 1, title: "A", html_url: "ua", state: "open", type: { name: "Epic" } }, // same epic via the other path
@@ -182,7 +182,7 @@ test("mapEpics: typed + labelled fixtures each listed once (dedupe by number), P
 
 test("mapEpics: assignedToUs/hasAssignee come from the issue's assignee/assignees", async () => {
   const notOurs = () => false;
-  const epics = await mapEpics(
+  const epics = mapEpics(
     [
       { number: 1, title: "A", html_url: "ua", state: "open", type: { name: "Epic" }, assignee: { login: "someone" } },
       { number: 2, title: "B", html_url: "ub", state: "open", type: { name: "Epic" }, assignees: [{ login: "someone" }] },
@@ -204,7 +204,7 @@ test("mapEpicTickets: in-pipeline stage, no-pipeline-label same-repo, other-repo
   const stageLabels = new Map([["agent:review", "agent:review"]]);
   const repoApiUrl = "https://api.github.com/repos/o/r";
   const alwaysOurs = () => true;
-  const tickets = await mapEpicTickets(
+  const tickets = mapEpicTickets(
     [
       { number: 10, title: "in pipeline", state: "open", repository_url: repoApiUrl, html_url: "https://github.com/o/r/issues/10", labels: [{ name: "agent:review" }] },
       { number: 11, title: "no stage", state: "open", repository_url: repoApiUrl, html_url: "https://github.com/o/r/issues/11", labels: [{ name: "bug" }] },
@@ -222,7 +222,7 @@ test("mapEpicTickets: in-pipeline stage, no-pipeline-label same-repo, other-repo
   ]);
   assert.equal(ticketBucket(tickets[1], null, [], false), "backlog");
   const openOtherRepo = (
-    await mapEpicTickets(
+    mapEpicTickets(
       [{ number: 20, title: "other repo open", state: "open", repository_url: "https://api.github.com/repos/o/other" }],
       repoApiUrl,
       stageLabels,

@@ -939,7 +939,7 @@ export function createGithubAdapter(cfg, store) {
             }
           }
         }
-        return await mapEpics([...byLabel, ...byType], epicType, epicLabel, await epicOwnership());
+        return mapEpics([...byLabel, ...byType], epicType, epicLabel, await epicOwnership());
       } catch (e) {
         console.warn(`[epics] listEpics failed:`, e instanceof Error ? e.message : e, "— returning []");
         return [];
@@ -952,7 +952,7 @@ export function createGithubAdapter(cfg, store) {
     async listEpicTickets(epicRef) {
       try {
         const items = await pagedIssues(`${repoPath()}/issues/${epicRef}/sub_issues`, "");
-        return await mapEpicTickets(items, repoApiUrl(), pipelineLabels(), await epicOwnership());
+        return mapEpicTickets(items, repoApiUrl(), pipelineLabels(), await epicOwnership());
       } catch (e) {
         console.warn(`[epics] listEpicTickets(${epicRef}) failed:`, e instanceof Error ? e.message : e, "— returning []");
         return [];

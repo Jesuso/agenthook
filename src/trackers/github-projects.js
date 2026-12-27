@@ -918,7 +918,7 @@ export function createGithubProjectsAdapter(cfg, store) {
     // epics included. Fail-open: warn + [].
     async listEpics() {
       try {
-        return await mapProjectEpics(await fetchItems(), epicType, epicLabel, await epicOwnership());
+        return mapProjectEpics(await fetchItems(), epicType, epicLabel, await epicOwnership());
       } catch (e) {
         console.warn(`[epics] listEpics failed:`, e instanceof Error ? e.message : e, "— returning []");
         return [];
@@ -956,7 +956,7 @@ export function createGithubProjectsAdapter(cfg, store) {
           if (!conn.pageInfo?.hasNextPage) break;
           after = conn.pageInfo.endCursor;
         }
-        return await mapProjectEpicTickets(children, epic.issue.repository?.nameWithOwner, stageByIssueId, await epicOwnership());
+        return mapProjectEpicTickets(children, epic.issue.repository?.nameWithOwner, stageByIssueId, await epicOwnership());
       } catch (e) {
         console.warn(`[epics] listEpicTickets(${epicRef}) failed:`, e instanceof Error ? e.message : e, "— returning []");
         return [];

@@ -45,6 +45,7 @@ test("epicVisible: ours, has an owned ticket, or unassigned+empty are visible; o
   const unassigned = { ...epic, assignedToUs: false, hasAssignee: false };
 
   assert.equal(epicVisible(mine, []), true, "assigned to us");
+  assert.equal(epicVisible(theirs, []), false, "owned by someone else and empty");
   assert.equal(epicVisible(theirs, [ticket({ ref: "a", assignedToUs: true })]), true, "one of its tickets is ours");
   assert.equal(epicVisible(theirs, [ticket({ ref: "a", assignedToUs: false })]), false, "owned by someone else, none of our tickets");
   assert.equal(epicVisible(unassigned, []), true, "unassigned and empty — a freshly created epic");

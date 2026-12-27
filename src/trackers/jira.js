@@ -657,7 +657,7 @@ export function createJiraAdapter(cfg, store) {
       try {
         const types = names.map((n) => `"${n.replace(/"/g, '\\"')}"`).join(", ");
         const jql = `${pc.projectKey ? `project = "${pc.projectKey}" AND ` : ""}issuetype in (${types}) ORDER BY created DESC`;
-        return await mapEpics(await searchAll(jql, "summary,status,issuetype,assignee"), baseUrl, await epicOwnership());
+        return mapEpics(await searchAll(jql, "summary,status,issuetype,assignee"), baseUrl, await epicOwnership());
       } catch (e) {
         console.warn(`[epics] listEpics failed: ${e.message} — returning []`);
         return [];
@@ -670,7 +670,7 @@ export function createJiraAdapter(cfg, store) {
     async listEpicTickets(epicRef) {
       if (!ISSUE_KEY_RE.test(epicRef)) return [];
       try {
-        return await mapEpicTickets(await searchAll(`parent = "${epicRef}" ORDER BY created ASC`, "summary,status,issuetype,assignee"), baseUrl, await epicOwnership());
+        return mapEpicTickets(await searchAll(`parent = "${epicRef}" ORDER BY created ASC`, "summary,status,issuetype,assignee"), baseUrl, await epicOwnership());
       } catch (e) {
         console.warn(`[epics] listEpicTickets(${epicRef}) failed: ${e.message} — returning []`);
         return [];

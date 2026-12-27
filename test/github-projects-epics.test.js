@@ -46,7 +46,7 @@ test("mapProjectEpics: only epic Issue cards, Status (null when unset), complete
   const items = [card(TYPED_EPIC, "In Progress"), card(PLAIN_PARENT, "Todo"), card(LABELLED_EPIC, null), card(TYPED_EPIC, "In Progress"), { issue: { __typename: "DraftIssue" }, status: null }];
   const shaped = items.map((it) => ("content" in it ? { issue: it.content, status: it.status?.name ?? null } : it));
   const alwaysOurs = () => true;
-  assert.deepEqual(await mapProjectEpics(shaped, "Epic", "epic", alwaysOurs), [
+  assert.deepEqual(mapProjectEpics(shaped, "Epic", "epic", alwaysOurs), [
     { ref: "10", name: "Typed epic", url: `https://github.com/${REPO}/issues/10`, displayId: "#10", status: "In Progress", completed: false, assignedToUs: true, hasAssignee: false },
     { ref: "11", name: "Labelled epic", url: `https://github.com/${REPO}/issues/11`, displayId: "#11", status: null, completed: true, assignedToUs: true, hasAssignee: false },
   ]);
@@ -56,7 +56,7 @@ test("mapProjectEpics: hasAssignee true when assignees.nodes is non-empty", asyn
   const assigned = gqlIssue(30, { title: "Assigned epic", issueType: { name: "Epic" }, assignees: { nodes: [{ login: "someone" }] } });
   const shaped = [{ issue: assigned, status: null }];
   const notOurs = () => false;
-  const [epic] = await mapProjectEpics(shaped, "Epic", "epic", notOurs);
+  const [epic] = mapProjectEpics(shaped, "Epic", "epic", notOurs);
   assert.deepEqual([epic.assignedToUs, epic.hasAssignee], [false, true]);
 });
 
@@ -73,7 +73,7 @@ test("mapProjectEpicTickets: same/other repo refs, on-board Status, no-Status â†
     ["I_22", null],
   ]);
   const alwaysOurs = () => true;
-  assert.deepEqual(await mapProjectEpicTickets(children, REPO, stages, alwaysOurs), [
+  assert.deepEqual(mapProjectEpicTickets(children, REPO, stages, alwaysOurs), [
     { ref: "20", displayId: "#20", name: "same on board", completed: false, stage: "In Review", url: "https://github.com/ACME/Repo/issues/20", assignedToUs: true },
     { ref: "21", displayId: "#21", name: "same off board", completed: true, stage: null, url: "https://github.com/acme/repo/issues/21", assignedToUs: true },
     { ref: "acme/other#5", displayId: "acme/other#5", name: "other on board", completed: false, stage: "Todo", url: "https://github.com/acme/other/issues/5", assignedToUs: true },

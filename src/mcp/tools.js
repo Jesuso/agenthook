@@ -81,7 +81,7 @@ const TOOLS = {
   },
   epics: {
     def: schema(
-      "List every epic with its progress, or one epic's tickets with `ref`: live via the tracker when the receiver is up (`live:true`), else a fallback built from this profile's own ticket history (`live:false`). `supported:false` means the tracker adapter has no epic support. Cached ~30s; `fresh` bypasses.",
+      "List the epics in our scope with their progress (under assignee scoping: the epic or one of its tickets is ours, or it is unassigned and empty), or one epic's tickets with `ref`: live via the tracker when the receiver is up (`live:true`), else a fallback built from this profile's own ticket history (`live:false`). `supported:false` means the tracker adapter has no epic support. Cached ~30s; `fresh` bypasses.",
       { profile: PROFILE, ref: { type: "string", description: "one epic's ref — returns its tickets instead of the list" }, fresh: { type: "boolean" } },
     ),
   },

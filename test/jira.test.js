@@ -377,14 +377,14 @@ test("mapEpics / mapEpicTickets: status, done-category completion, subtasks drop
   const base = "https://acme.atlassian.net";
   const alwaysOurs = () => true;
   assert.deepEqual(
-    await mapEpics([{ key: "A-1", fields: { summary: "E", status: { name: "In Progress", statusCategory: { key: "indeterminate" } } } }, { key: "A-9", fields: { summary: "Old", status: { name: "Done", statusCategory: { key: "done" } } } }], base, alwaysOurs),
+    mapEpics([{ key: "A-1", fields: { summary: "E", status: { name: "In Progress", statusCategory: { key: "indeterminate" } } } }, { key: "A-9", fields: { summary: "Old", status: { name: "Done", statusCategory: { key: "done" } } } }], base, alwaysOurs),
     [
       { ref: "A-1", name: "E", url: `${base}/browse/A-1`, displayId: "A-1", status: "In Progress", completed: false, assignedToUs: true, hasAssignee: false },
       { ref: "A-9", name: "Old", url: `${base}/browse/A-9`, displayId: "A-9", status: "Done", completed: true, assignedToUs: true, hasAssignee: false },
     ],
   );
   assert.deepEqual(
-    await mapEpicTickets(
+    mapEpicTickets(
       [
         { key: "A-2", fields: { summary: "S", issuetype: STORY, status: { name: "QA", statusCategory: { key: "indeterminate" } } } },
         { key: "A-3", fields: { summary: "Sub", issuetype: SUBTASK, status: { name: "To Do", statusCategory: { key: "new" } } } },

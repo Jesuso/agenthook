@@ -266,7 +266,7 @@ test("github-projects: a sub-issue assigned to us (via real issueIsOurs/viewer) 
 test("mapEpics: assignedToUs/hasAssignee reflect the issue's assignee accountId", async () => {
   const base = "https://acme.atlassian.net";
   const isOurs = (accountId) => accountId === "me";
-  const epics = await mapEpics(
+  const epics = mapEpics(
     [
       { key: "A-1", fields: { summary: "Mine", status: { name: "Open", statusCategory: { key: "new" } }, assignee: { accountId: "me" } } },
       { key: "A-2", fields: { summary: "Theirs", status: { name: "Open", statusCategory: { key: "new" } }, assignee: { accountId: "them" } } },
@@ -387,3 +387,43 @@ for (const scoped of [true, false]) {
     }
   });
 }
+
+// --- scoping on, identity resolves: each adapter's own predicate tells our rows from theirs ---
+
+/** Run listEpics then listEpicTickets and expect one row ours, one not. @param {any} a @param {(u: string, init: any) => any} respond @param {string} epicRef */
+async function oursThenTheirs(a, respond, epicRef) {
+  for (const call of [() => a.listEpics(), () => a.listEpicTickets(epicRef)]) {
+    const out = await quietly(respond, call);
+    assert.deepEqual(out.map((r) => r.assignedToUs), [true, false]);
+  }
+}
+
+test("github: with a resolved login, only rows assigned to us read as ours", async () => {
+  const rows = ["me", "them"].map((login, i) => ({ number: i + 1, state: "open", type: { name: "Epic" }, assignees: [{ login }] }));
+  await oursThenTheirs(githubAdapter({ assigneeFilter: true, assigneeLogin: "me" }), () => reply(rows), "9");
+});
+
+test("jira: with a resolved accountId, only issues assigned to us read as ours", async () => {
+  const issues = ["me", "them"].map((accountId, i) => ({ key: `PROJ-${i + 1}`, fields: { assignee: { accountId } } }));
+  const respond = (u) => {
+    if (u.includes("/myself")) return reply({ accountId: "me" });
+    if (u.includes("/project/PROJ")) return reply({ issueTypes: [{ name: "Epic", hierarchyLevel: 1 }] });
+    return reply({ isLast: true, issues });
+  };
+  await oursThenTheirs(jiraRouted({ assigneeFilter: true }), respond, "PROJ-9");
+});
+
+test("github-projects: with a resolved viewer, only rows assigned to us read as ours", async () => {
+  const node = (login, i) => ({ id: `I_${10 + i}`, number: 10 + i, state: "OPEN", issueType: { name: "Epic" }, repository: { nameWithOwner: "acme/repo" }, assignees: { nodes: [{ login }] } });
+  const nodes = ["me", "them"].map(node);
+  const cards = nodes.map((n) => ({ id: `PVTI_${n.number}`, content: { __typename: "Issue", title: "E", url: "u", ...n }, status: null }));
+  const { restore } = stubGraphql({ items: cards, viewer: "me" });
+  const inner = global.fetch;
+  const respond = (u, init) =>
+    JSON.parse(String(init.body)).query.includes("subIssues") ? reply({ data: { node: { subIssues: { nodes, pageInfo: { hasNextPage: false } } } } }) : inner(u, init);
+  try {
+    await oursThenTheirs(projectsAdapter({ assigneeFilter: true }), respond, "10");
+  } finally {
+    restore();
+  }
+});
