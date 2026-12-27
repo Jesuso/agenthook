@@ -83,8 +83,9 @@ const sameRepo = (a, b) => typeof a === "string" && typeof b === "string" && a.t
  * = the card's Status option name (null when unset); closed epics stay (completed:true).
  * Pure — drives listEpics.
  * @param {Array<{issue: any, status: string|null}>} items @param {string} epicType @param {string} epicLabel
- * @returns {import('../types/tracker.js').Epic[]} */
-export function mapProjectEpics(items, epicType, epicLabel) {
+ * @param {(issue: object) => Promise<boolean>} issueIsOurs
+ * @returns {Promise<import('../types/tracker.js').Epic[]>} */
+export async function mapProjectEpics(items, epicType, epicLabel, issueIsOurs) {
   /** @type {import('../types/tracker.js').Epic[]} */
   const out = [];
   const seen = new Set();
@@ -94,7 +95,16 @@ export function mapProjectEpics(items, epicType, epicLabel) {
     const ref = String(issue.number);
     if (seen.has(ref)) continue;
     seen.add(ref);
-    out.push({ ref, name: issue.title, url: issue.url, displayId: `#${ref}`, status: it.status ?? null, completed: String(issue.state).toUpperCase() === "CLOSED" });
+    out.push({
+      ref,
+      name: issue.title,
+      url: issue.url,
+      displayId: `#${ref}`,
+      status: it.status ?? null,
+      completed: String(issue.state).toUpperCase() === "CLOSED",
+      assignedToUs: await issueIsOurs(issue),
+      hasAssignee: Array.isArray(issue.assignees?.nodes) && issue.assignees.nodes.length > 0,
+    });
   }
   return out;
 }
@@ -105,8 +115,9 @@ export function mapProjectEpics(items, epicType, epicLabel) {
  * by issue node id in `stageByIssueId` (a card with no Status → "" = backlog); a child not
  * on the board → null (untracked). Pure — drives listEpicTickets.
  * @param {any[]} children @param {string|null|undefined} epicRepo @param {Map<string, string|null>} stageByIssueId
- * @returns {import('../types/tracker.js').EpicTicket[]} */
-export function mapProjectEpicTickets(children, epicRepo, stageByIssueId) {
+ * @param {(issue: object) => Promise<boolean>} issueIsOurs
+ * @returns {Promise<import('../types/tracker.js').EpicTicket[]>} */
+export async function mapProjectEpicTickets(children, epicRepo, stageByIssueId, issueIsOurs) {
   /** @type {import('../types/tracker.js').EpicTicket[]} */
   const out = [];
   for (const c of Array.isArray(children) ? children : []) {
@@ -119,6 +130,7 @@ export function mapProjectEpicTickets(children, epicRepo, stageByIssueId) {
       ref,
       displayId: ref === n ? `#${n}` : ref,
       name: c.title,
+      assignedToUs: await issueIsOurs(c),
       completed: String(c.state).toUpperCase() === "CLOSED",
       stage: onBoard ? (stageByIssueId.get(c.id) ?? "") : null,
       url: c.url ?? null,
@@ -893,7 +905,7 @@ export function createGithubProjectsAdapter(cfg, store) {
     // epics included. Fail-open: warn + [].
     async listEpics() {
       try {
-        return mapProjectEpics(await fetchItems(), epicType, epicLabel);
+        return await mapProjectEpics(await fetchItems(), epicType, epicLabel, issueIsOurs);
       } catch (e) {
         console.warn(`[epics] listEpics failed:`, e instanceof Error ? e.message : e, "— returning []");
         return [];
@@ -920,7 +932,7 @@ export function createGithubProjectsAdapter(cfg, store) {
         for (;;) {
           const body = await gql(
             `query($id:ID!,$after:String){ node(id:$id){ ... on Issue {
-               subIssues(first:100, after:$after){ nodes{ id number title state url repository{ nameWithOwner } } pageInfo{ hasNextPage endCursor } }
+               subIssues(first:100, after:$after){ nodes{ id number title state url repository{ nameWithOwner } assignees(first:10){nodes{login}} } pageInfo{ hasNextPage endCursor } }
              } } }`,
             { id: epic.issue.id, after },
           );
@@ -931,7 +943,7 @@ export function createGithubProjectsAdapter(cfg, store) {
           if (!conn.pageInfo?.hasNextPage) break;
           after = conn.pageInfo.endCursor;
         }
-        return mapProjectEpicTickets(children, epic.issue.repository?.nameWithOwner, stageByIssueId);
+        return await mapProjectEpicTickets(children, epic.issue.repository?.nameWithOwner, stageByIssueId, issueIsOurs);
       } catch (e) {
         console.warn(`[epics] listEpicTickets(${epicRef}) failed:`, e instanceof Error ? e.message : e, "— returning []");
         return [];

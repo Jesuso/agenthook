@@ -17,7 +17,7 @@ function ticket(o) {
   return { ref: "1", name: "t", completed: false, stage: "To do", ...o };
 }
 
-const epic = { ref: "E1", name: "Epic One", url: "https://x/epic/1", displayId: "E1", status: "In progress", completed: false };
+const epic = { ref: "E1", name: "Epic One", url: "https://x/epic/1", displayId: "E1", status: "In progress", completed: false, assignedToUs: true, hasAssignee: true };
 
 /** @param {string} ts @param {string} event @param {any} x */
 const ev = (ts, event, x = {}) => ({ ts, event, ref: "1", step: "s", ...x });

@@ -184,10 +184,28 @@ test("mapEpics keeps only Epic-typed rows, maps status and completed", () => {
     { gid: "E2", name: "Epic two", permalink_url: "https://x/E2", completed: true, custom_type: { name: "Epic" } },
     { gid: "T1", name: "Not an epic", permalink_url: "https://x/T1", completed: false, custom_type: { name: "Milestone" } },
   ];
-  assert.deepEqual(mapEpics(data, "Epic"), [
-    { ref: "E1", name: "Epic one", url: "https://x/E1", status: "On track", completed: false },
-    { ref: "E2", name: "Epic two", url: "https://x/E2", status: null, completed: true },
+  const alwaysOurs = () => true;
+  assert.deepEqual(mapEpics(data, "Epic", alwaysOurs), [
+    { ref: "E1", name: "Epic one", url: "https://x/E1", status: "On track", completed: false, assignedToUs: true, hasAssignee: false },
+    { ref: "E2", name: "Epic two", url: "https://x/E2", status: null, completed: true, assignedToUs: true, hasAssignee: false },
   ]);
+});
+
+test("mapEpics: assignedToUs/hasAssignee come from assignee.gid", () => {
+  const data = [
+    { gid: "E1", name: "Mine", permalink_url: "https://x/E1", completed: false, custom_type: { name: "Epic" }, assignee: { gid: "me" } },
+    { gid: "E2", name: "Theirs", permalink_url: "https://x/E2", completed: false, custom_type: { name: "Epic" }, assignee: { gid: "them" } },
+    { gid: "E3", name: "Unassigned", permalink_url: "https://x/E3", completed: false, custom_type: { name: "Epic" } },
+  ];
+  const isOurs = (gid) => gid === "me";
+  assert.deepEqual(
+    mapEpics(data, "Epic", isOurs).map((e) => [e.ref, e.assignedToUs, e.hasAssignee]),
+    [
+      ["E1", true, true],
+      ["E2", false, true],
+      ["E3", false, false],
+    ],
+  );
 });
 
 test("mapEpicTickets keeps a subtask in the project (right stage + displayId + permalink, even with a /f suffix) and drops one outside it", () => {
@@ -207,8 +225,9 @@ test("mapEpicTickets keeps a subtask in the project (right stage + displayId + p
       memberships: [{ project: { gid: "OTHER" }, section: { name: "Backlog" } }],
     },
   ];
-  assert.deepEqual(mapEpicTickets(data, "P1", "ID"), [
-    { ref: "T1", displayId: "ID-1", name: "In project", completed: false, stage: "In progress", url: "https://app.asana.com/0/1/T1/f" },
+  const alwaysOurs = () => true;
+  assert.deepEqual(mapEpicTickets(data, "P1", "ID", alwaysOurs), [
+    { ref: "T1", displayId: "ID-1", name: "In project", completed: false, stage: "In progress", url: "https://app.asana.com/0/1/T1/f", assignedToUs: true },
   ]);
 });
 
@@ -270,7 +289,7 @@ test("listEpics maps the task search results once the Epic type is found", async
     },
     () => routed({ projectGid: "P1", workspaceGid: "WS" }).listEpics?.(),
   );
-  assert.deepEqual(epics, [{ ref: "E1", name: "Epic one", url: "https://x/E1", status: null, completed: false }]);
+  assert.deepEqual(epics, [{ ref: "E1", name: "Epic one", url: "https://x/E1", status: null, completed: false, assignedToUs: true, hasAssignee: false }]);
 });
 
 test("listEpicTickets returns [] with no Epic type configured (fail-open, no subtasks call)", async () => {
@@ -295,7 +314,7 @@ test("listEpicTickets maps the subtasks results once the Epic type is found, req
     },
     () => routed({ projectGid: "P1", workspaceGid: "WS" }).listEpicTickets?.("E1"),
   );
-  assert.deepEqual(tickets, [{ ref: "T1", displayId: undefined, name: "A ticket", completed: false, stage: "Doing", url: "https://app.asana.com/0/1/T1" }]);
+  assert.deepEqual(tickets, [{ ref: "T1", displayId: undefined, name: "A ticket", completed: false, stage: "Doing", url: "https://app.asana.com/0/1/T1", assignedToUs: true }]);
   assert.ok(urls.some((u) => u.includes("/tasks/E1/subtasks") && u.includes("permalink_url")));
 });
 

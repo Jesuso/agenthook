@@ -17,7 +17,7 @@ import { readRecheckState, recheckRef } from "./recheck.js";
 import { isRerunEvent } from "./reader/rows.js";
 import { isStateDedupKey } from "./store/index.js";
 import { CANCELLED_REASON } from "./events.js";
-import { EPIC_REF_RE, epicDetail, epicStats } from "./epics.js";
+import { EPIC_REF_RE, epicDetail, epicStats, epicVisible } from "./epics.js";
 import { repositoryOf } from "./heartbeat.js";
 import { buildRows, readProfileState } from "./reader/rows.js";
 import { readHistory } from "./reader/stats.js";
@@ -317,7 +317,7 @@ export function createOps(deps) {
       const list = await /** @type {NonNullable<typeof adapter.listEpics>} */ (adapter.listEpics)();
       const listTickets = /** @type {NonNullable<typeof adapter.listEpicTickets>} */ (adapter.listEpicTickets);
       const entries = await Promise.all(list.map(async (epic) => ({ epic, tickets: await listTickets(epic.ref) })));
-      return { at: new Date(now()).toISOString(), epics: entries };
+      return { at: new Date(now()).toISOString(), epics: entries.filter((e) => epicVisible(e.epic, e.tickets)) };
     },
     BOARD_TTL_MS,
     now,

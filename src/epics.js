@@ -98,6 +98,20 @@ function listedNeedsYou(bucket, row, forge) {
 }
 
 /**
+ * Whether an epic should be listed at all under assignee scoping: ours, one of its tickets is
+ * ours, or it's unassigned and empty (a freshly created epic with nothing on it yet).
+ * @param {import('./types/tracker.js').Epic} epic
+ * @param {import('./types/tracker.js').EpicTicket[]} tickets
+ */
+export function epicVisible(epic, tickets) {
+  return (
+    epic.assignedToUs === true ||
+    tickets.some((t) => t.assignedToUs === true) ||
+    (epic.hasAssignee !== true && tickets.length === 0)
+  );
+}
+
+/**
  * @param {import('./types/tracker.js').Epic} epic
  * @param {import('./types/tracker.js').EpicTicket[]} tickets
  * @param {{ rows: import('./shared/contract.js').TicketRow[], events: Record<string, any>[], forge: boolean, now?: number, tzOffset?: number, live?: boolean }} o
@@ -139,7 +153,8 @@ export function epicStats(epic, tickets, { rows, events, forge, now = Date.now()
 
   const total = tickets.length;
   const remaining = total - byStage.done;
-  const readyToClose = live && total > 0 && remaining === 0 && needsYou.length === 0 && epic.completed === false;
+  const ours = epic.assignedToUs === true || (epic.hasAssignee === false && tickets.every((t) => t.assignedToUs === true));
+  const readyToClose = live && total > 0 && remaining === 0 && needsYou.length === 0 && epic.completed === false && ours;
   /** @type {{ days: number, date: string }|null} */
   let eta = null;
   if (finished14 >= 3 && activeDays >= 3 && remaining > 0 && perDay) {
@@ -205,6 +220,8 @@ export function epicDetail(epic, tickets, o) {
 /**
  * The epics a profile can see without its tracker: refmeta entries grouped by their `epic.ref`
  * (dispatch records it per run). Each epic's status is unknown and its tickets carry no stage.
+ * No assignee filtering needed here: refmeta only ever holds refs this profile itself ran, so
+ * it's already scoped; `live` is false below so none of these can be `readyToClose` anyway.
  * @param {Record<string, any>} refmeta  refmeta.json
  * @returns {{ epic: import('./types/tracker.js').Epic, tickets: import('./types/tracker.js').EpicTicket[] }[]}
  */

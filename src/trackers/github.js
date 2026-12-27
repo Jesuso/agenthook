@@ -74,10 +74,11 @@ export function epicChangeFromEvent(kind, ev, { epicType, epicLabel, repoApiUrl 
   return null;
 }
 
-/** Rows that ARE epics (typed or labelled), PRs dropped, deduped by number. Pure —
- * drives listEpics. @param {any[]} items @param {string} epicType @param {string} epicLabel
- * @returns {import('../types/tracker.js').Epic[]} */
-export function mapEpics(items, epicType, epicLabel) {
+/** Rows that ARE epics (typed or labelled), PRs dropped, deduped by number. Drives
+ * listEpics. @param {any[]} items @param {string} epicType @param {string} epicLabel
+ * @param {(issue: object) => Promise<boolean>} issueIsOurs
+ * @returns {Promise<import('../types/tracker.js').Epic[]>} */
+export async function mapEpics(items, epicType, epicLabel, issueIsOurs) {
   /** @type {import('../types/tracker.js').Epic[]} */
   const out = [];
   const seen = new Set();
@@ -94,6 +95,8 @@ export function mapEpics(items, epicType, epicLabel) {
       displayId: `#${ref}`,
       status: it.state === "closed" ? "closed" : "open",
       completed: it.state === "closed",
+      assignedToUs: await issueIsOurs(it),
+      hasAssignee: it.assignee != null || (Array.isArray(it.assignees) && it.assignees.length > 0),
     });
   }
   return out;
@@ -107,8 +110,9 @@ export function mapEpics(items, epicType, epicLabel) {
  * view → untracked; also never joins a local row with the same bare number). Pure — drives
  * listEpicTickets.
  * @param {any[]} items @param {string} repoApiUrl @param {Map<string,string>} stageLabels
- * @returns {import('../types/tracker.js').EpicTicket[]} */
-export function mapEpicTickets(items, repoApiUrl, stageLabels) {
+ * @param {(issue: object) => Promise<boolean>} issueIsOurs
+ * @returns {Promise<import('../types/tracker.js').EpicTicket[]>} */
+export async function mapEpicTickets(items, repoApiUrl, stageLabels, issueIsOurs) {
   /** @type {import('../types/tracker.js').EpicTicket[]} */
   const out = [];
   for (const it of Array.isArray(items) ? items : []) {
@@ -133,7 +137,7 @@ export function mapEpicTickets(items, repoApiUrl, stageLabels) {
         }
       }
     }
-    out.push({ ref, displayId, name: it.title, completed: it.state === "closed", stage, url: it.html_url ?? null });
+    out.push({ ref, displayId, name: it.title, completed: it.state === "closed", stage, url: it.html_url ?? null, assignedToUs: await issueIsOurs(it) });
   }
   return out;
 }
@@ -922,7 +926,7 @@ export function createGithubAdapter(cfg, store) {
             }
           }
         }
-        return mapEpics([...byLabel, ...byType], epicType, epicLabel);
+        return await mapEpics([...byLabel, ...byType], epicType, epicLabel, issueIsOurs);
       } catch (e) {
         console.warn(`[epics] listEpics failed:`, e instanceof Error ? e.message : e, "— returning []");
         return [];
@@ -935,7 +939,7 @@ export function createGithubAdapter(cfg, store) {
     async listEpicTickets(epicRef) {
       try {
         const items = await pagedIssues(`${repoPath()}/issues/${epicRef}/sub_issues`, "");
-        return mapEpicTickets(items, repoApiUrl(), pipelineLabels());
+        return await mapEpicTickets(items, repoApiUrl(), pipelineLabels(), issueIsOurs);
       } catch (e) {
         console.warn(`[epics] listEpicTickets(${epicRef}) failed:`, e instanceof Error ? e.message : e, "— returning []");
         return [];

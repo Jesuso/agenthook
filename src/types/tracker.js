@@ -37,6 +37,8 @@
  * @property {string} [displayId]
  * @property {string|null} status  tracker-reported status label (Asana: the custom type's status option name), shown as-is; null when unset
  * @property {boolean} completed
+ * @property {boolean} [assignedToUs]  true when the epic's assignee is our tracker identity; absent/false when scoping can't confirm it (fail closed)
+ * @property {boolean} [hasAssignee]  true when the epic has any assignee at all, ours or not
  */
 
 /**
@@ -48,6 +50,7 @@
  * @property {boolean} completed
  * @property {string|null} stage  the tracker stage the ticket rests in (Asana: the section name of its membership in this project); "" when in this tracker's view but in no stage (backlog); null when outside this tracker's view (untracked)
  * @property {string|null} [url]  the ticket's own tracker web URL; null/absent when unknown
+ * @property {boolean} [assignedToUs]  true when the ticket's assignee is our tracker identity; absent/false when scoping can't confirm it (fail closed)
  */
 
 /**

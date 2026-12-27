@@ -42,16 +42,25 @@ test("isEpicGqlIssue: typed or labelled (any case) epic; plain parent / null is 
   assert.deepEqual(toRestShape(TYPED_EPIC).type, { name: "Epic" });
 });
 
-test("mapProjectEpics: only epic Issue cards, Status (null when unset), completed, deduped", () => {
+test("mapProjectEpics: only epic Issue cards, Status (null when unset), completed, deduped", async () => {
   const items = [card(TYPED_EPIC, "In Progress"), card(PLAIN_PARENT, "Todo"), card(LABELLED_EPIC, null), card(TYPED_EPIC, "In Progress"), { issue: { __typename: "DraftIssue" }, status: null }];
   const shaped = items.map((it) => ("content" in it ? { issue: it.content, status: it.status?.name ?? null } : it));
-  assert.deepEqual(mapProjectEpics(shaped, "Epic", "epic"), [
-    { ref: "10", name: "Typed epic", url: `https://github.com/${REPO}/issues/10`, displayId: "#10", status: "In Progress", completed: false },
-    { ref: "11", name: "Labelled epic", url: `https://github.com/${REPO}/issues/11`, displayId: "#11", status: null, completed: true },
+  const alwaysOurs = async () => true;
+  assert.deepEqual(await mapProjectEpics(shaped, "Epic", "epic", alwaysOurs), [
+    { ref: "10", name: "Typed epic", url: `https://github.com/${REPO}/issues/10`, displayId: "#10", status: "In Progress", completed: false, assignedToUs: true, hasAssignee: false },
+    { ref: "11", name: "Labelled epic", url: `https://github.com/${REPO}/issues/11`, displayId: "#11", status: null, completed: true, assignedToUs: true, hasAssignee: false },
   ]);
 });
 
-test("mapProjectEpicTickets: same/other repo refs, on-board Status, no-Status → '', off-board → null", () => {
+test("mapProjectEpics: hasAssignee true when assignees.nodes is non-empty", async () => {
+  const assigned = gqlIssue(30, { title: "Assigned epic", issueType: { name: "Epic" }, assignees: { nodes: [{ login: "someone" }] } });
+  const shaped = [{ issue: assigned, status: null }];
+  const notOurs = async () => false;
+  const [epic] = await mapProjectEpics(shaped, "Epic", "epic", notOurs);
+  assert.deepEqual([epic.assignedToUs, epic.hasAssignee], [false, true]);
+});
+
+test("mapProjectEpicTickets: same/other repo refs, on-board Status, no-Status → '', off-board → null", async () => {
   const children = [
     { id: "I_20", number: 20, title: "same on board", state: "OPEN", repository: { nameWithOwner: "ACME/Repo" }, url: "https://github.com/ACME/Repo/issues/20" },
     { id: "I_21", number: 21, title: "same off board", state: "CLOSED", repository: { nameWithOwner: REPO }, url: "https://github.com/acme/repo/issues/21" },
@@ -63,11 +72,12 @@ test("mapProjectEpicTickets: same/other repo refs, on-board Status, no-Status �
     ["I_X5", "Todo"],
     ["I_22", null],
   ]);
-  assert.deepEqual(mapProjectEpicTickets(children, REPO, stages), [
-    { ref: "20", displayId: "#20", name: "same on board", completed: false, stage: "In Review", url: "https://github.com/ACME/Repo/issues/20" },
-    { ref: "21", displayId: "#21", name: "same off board", completed: true, stage: null, url: "https://github.com/acme/repo/issues/21" },
-    { ref: "acme/other#5", displayId: "acme/other#5", name: "other on board", completed: false, stage: "Todo", url: "https://github.com/acme/other/issues/5" },
-    { ref: "22", displayId: "#22", name: "same no status", completed: false, stage: "", url: "https://github.com/acme/repo/issues/22" },
+  const alwaysOurs = async () => true;
+  assert.deepEqual(await mapProjectEpicTickets(children, REPO, stages, alwaysOurs), [
+    { ref: "20", displayId: "#20", name: "same on board", completed: false, stage: "In Review", url: "https://github.com/ACME/Repo/issues/20", assignedToUs: true },
+    { ref: "21", displayId: "#21", name: "same off board", completed: true, stage: null, url: "https://github.com/acme/repo/issues/21", assignedToUs: true },
+    { ref: "acme/other#5", displayId: "acme/other#5", name: "other on board", completed: false, stage: "Todo", url: "https://github.com/acme/other/issues/5", assignedToUs: true },
+    { ref: "22", displayId: "#22", name: "same no status", completed: false, stage: "", url: "https://github.com/acme/repo/issues/22", assignedToUs: true },
   ]);
 });
 

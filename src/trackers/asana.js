@@ -83,8 +83,9 @@ export function mapEpicFields(t, epicType) {
 }
 
 /** Rows whose custom type is `epicType`, mapped to Epic[]. Pure — drives listEpics.
- * @param {any[]} data @param {string} epicType @returns {import('../types/tracker.js').Epic[]} */
-export function mapEpics(data, epicType) {
+ * @param {any[]} data @param {string} epicType @param {(gid: string|undefined) => boolean} isOurs
+ * @returns {import('../types/tracker.js').Epic[]} */
+export function mapEpics(data, epicType, isOurs) {
   return (Array.isArray(data) ? data : [])
     .filter((t) => t?.custom_type?.name === epicType)
     .map((t) => ({
@@ -93,13 +94,16 @@ export function mapEpics(data, epicType) {
       url: t.permalink_url,
       status: t.custom_type_status_option?.name ?? null,
       completed: t.completed === true,
+      assignedToUs: isOurs(t.assignee?.gid),
+      hasAssignee: t.assignee?.gid != null,
     }));
 }
 
 /** Subtasks resting in `projectGid`, mapped to EpicTicket[]. Pure — drives listEpicTickets.
  * @param {any[]} data @param {string | undefined} projectGid @param {string | undefined} displayIdField
+ * @param {(gid: string|undefined) => boolean} isOurs
  * @returns {import('../types/tracker.js').EpicTicket[]} */
-export function mapEpicTickets(data, projectGid, displayIdField) {
+export function mapEpicTickets(data, projectGid, displayIdField, isOurs) {
   /** @type {import('../types/tracker.js').EpicTicket[]} */
   const out = [];
   for (const t of Array.isArray(data) ? data : []) {
@@ -112,6 +116,7 @@ export function mapEpicTickets(data, projectGid, displayIdField) {
       completed: t.completed === true,
       stage: membership.section?.name ?? null,
       url: t.permalink_url ?? null,
+      assignedToUs: isOurs(t.assignee?.gid),
     });
   }
   return out;
@@ -593,10 +598,10 @@ export function createAsanaAdapter(cfg, store) {
       if (!(await findEpicTypeGid())) return [];
       try {
         const res = await api(
-          `/workspaces/${pc.workspaceGid}/tasks/search?projects.any=${pc.projectGid}&resource_subtype=custom&opt_fields=name,completed,custom_type.name,custom_type_status_option.name,permalink_url&limit=100`,
+          `/workspaces/${pc.workspaceGid}/tasks/search?projects.any=${pc.projectGid}&resource_subtype=custom&opt_fields=name,completed,custom_type.name,custom_type_status_option.name,permalink_url,assignee.gid&limit=100`,
         );
         if (!res.ok) throw new Error(`task search ${res.status}`);
-        return mapEpics((await json(res)).data, epicType);
+        return mapEpics((await json(res)).data, epicType, isOurs);
       } catch (e) {
         console.warn(`[epics] listEpics failed: ${e.message} — returning []`);
         return [];
@@ -610,10 +615,10 @@ export function createAsanaAdapter(cfg, store) {
       if (!(await findEpicTypeGid())) return [];
       try {
         const res = await api(
-          `/tasks/${epicRef}/subtasks?opt_fields=name,completed,permalink_url,custom_fields.name,custom_fields.display_value,memberships.project.gid,memberships.section.name&limit=100`,
+          `/tasks/${epicRef}/subtasks?opt_fields=name,completed,permalink_url,custom_fields.name,custom_fields.display_value,memberships.project.gid,memberships.section.name,assignee.gid&limit=100`,
         );
         if (!res.ok) throw new Error(`subtasks ${res.status}`);
-        return mapEpicTickets((await json(res)).data, pc.projectGid, pc.displayIdField);
+        return mapEpicTickets((await json(res)).data, pc.projectGid, pc.displayIdField, isOurs);
       } catch (e) {
         console.warn(`[epics] listEpicTickets(${epicRef}) failed: ${e.message} — returning []`);
         return [];
