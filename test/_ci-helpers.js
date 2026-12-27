@@ -7,6 +7,7 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { createDispatcher } from "../src/dispatch/index.js";
 import { createStore } from "../src/store/index.js";
+import { createOverlapReleaser } from "../src/engine/recovery.js";
 
 export const CI_PIPELINE = [
   { id: "code", createsWorktree: true, sourceLabel: "agent:code", successLabel: "agent:review" },
@@ -20,7 +21,7 @@ export const TRUSTED = `CI failed twice on abc1234 (run https://gh/runs/900, att
 /**
  * A dispatcher over a real temp store, a recording stub adapter and a stub forge.
  * `claude` is a fake `claudeBin` that writes `verdict` (for the pipeline-run cases).
- * @param {{assignedToUs?: boolean, fetchThrows?: boolean, stage?: string|null, pr?: any, prThrows?: boolean, rerunThrows?: boolean, verdict?: any, forge?: any, autoMerge?: any, disable?: () => Promise<any>}} [o]
+ * @param {{assignedToUs?: boolean, fetchThrows?: boolean, stage?: string|null, pr?: any, prThrows?: boolean, rerunThrows?: boolean, verdict?: any, forge?: any, autoMerge?: any, disable?: () => Promise<any>, overlapGuard?: boolean}} [o]
  */
 export function ciHarness(o = {}) {
   /** @type {string[]} */
@@ -31,6 +32,8 @@ export function ciHarness(o = {}) {
   const advances = [];
   /** @type {any[]} */
   const comments = [];
+  /** @type {any[]} */
+  const intaken = [];
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ah-ci-"));
   execFileSync("git", ["init", "-q", dir]);
   execFileSync("git", ["-C", dir, "config", "user.email", "a@a.com"]);
@@ -40,7 +43,7 @@ export function ciHarness(o = {}) {
   execFileSync("git", ["-C", dir, "commit", "-q", "-m", "init"]);
   const claude = path.join(dir, "fake-claude.sh");
   fs.writeFileSync(claude, `#!/bin/sh\nprintf '%s' '${JSON.stringify(o.verdict ?? { outcome: "advance" })}' > "$AGENTHOOK_VERDICT_FILE"\n`, { mode: 0o755 });
-  const cfg = { pipeline: CI_PIPELINE, repoPath: dir, dataDir: dir, logDir: dir, claudeBin: claude, forge: { type: "github", ...(o.autoMerge ? { autoMerge: o.autoMerge } : {}) } };
+  const cfg = { pipeline: CI_PIPELINE, repoPath: dir, dataDir: dir, logDir: dir, claudeBin: claude, forge: { type: "github", ...(o.autoMerge ? { autoMerge: o.autoMerge } : {}) }, ...(o.overlapGuard ? { overlapGuard: true } : {}) };
   const store = createStore(dir);
   /** @type {any} */
   const adapter = {
@@ -68,8 +71,10 @@ export function ciHarness(o = {}) {
     ...(o.disable ? { disableAutoMerge: async (/** @type {number} */ n) => (calls.push(`disable ${n}`), o.disable?.()) } : {}),
   };
   const emit = (event, ref, step, extra) => events.push({ event, ref, step, ...extra });
-  const run = createDispatcher(/** @type {any} */ (cfg), adapter, undefined, store, emit, forge);
-  return { run, calls, events, advances, comments, store };
+  const intake = (jobs, opts) => intaken.push({ jobs, opts });
+  const releaseOverlap = o.overlapGuard ? createOverlapReleaser(store, intake, emit) : undefined;
+  const run = createDispatcher(/** @type {any} */ (cfg), adapter, undefined, store, emit, forge, releaseOverlap);
+  return { run, calls, events, advances, comments, store, intaken };
 }
 
 /** @param {number} attempt @param {any} [over] */
