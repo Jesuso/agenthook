@@ -152,6 +152,7 @@ export const SCHEMA_ES: SchemaOverlay = {
   "tracker.pipeline.*.gateTimeoutMinutes": { label: "Tiempo límite de verificación (min)", help: "Mata la verificación y la cuenta como veto tras estos minutos." },
   "tracker.pipeline.*.createsWorktree": { label: "Crea worktree", help: "Crea el worktree de git compartido de la tarea antes de que se ejecute el agente." },
   "tracker.pipeline.*.drainWorktree": { label: "Quita el worktree", help: "Quita el worktree de la tarea después de este paso." },
+  "tracker.pipeline.*.liveCheckout": { label: "Ejecutar en el checkout en vivo", help: "Solo pasos sin worktree: ejecuta en tu propio checkout, no en una instantánea (puede estar desactualizado, conserva deps/archivos ignorados)." },
   "tracker.pipeline.*.sourceSectionGid": { label: "Sección de origen", help: "Sección de Asana cuyas tareas disparan este paso." },
   "tracker.pipeline.*.successSectionGid": { label: "Sección de éxito", help: "Sección de Asana a la que un final limpio (advance) mueve la tarea." },
   "tracker.pipeline.*.failureSectionGid": { label: "Sección de fallo", help: "Sección de Asana a la que una ejecución fallida o interrumpida mueve la tarea." },
