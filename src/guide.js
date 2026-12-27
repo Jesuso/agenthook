@@ -165,7 +165,12 @@ export function renderAuthoring(cfg) {
   ];
   if (p.epics) {
     const e = p.epics(t);
-    lines.push(`An epic is ${e.rule}. Its tickets are ${e.children}.`, `The epic itself must **NOT** sit in a step's source ${p.stage} and needs no assignee — it is a container, never worked (an epic in a stage only emits \`epic_skipped\`). Only its children carry stages and assignees.`, `Read progress with \`agenthook epics --ref <epic>\` (MCP \`epics {ref}\`); \`readyToClose:true\` means a person should close it.`);
+    lines.push(
+      `An epic is ${e.rule}. Its tickets are ${e.children}.`,
+      `The epic itself must **NOT** sit in a step's source ${p.stage} and needs no assignee — it is a container, never worked (an epic in a stage only emits \`epic_skipped\`). Only its children carry stages and assignees.`,
+      `With assignee scoping on, \`epics\` lists only an epic assigned to us, or one of its tickets assigned to us, or an unassigned epic with no tickets yet; an epic owned by someone else with none of our tickets on it is not listed at all.`,
+      `Read progress with \`agenthook epics --ref <epic>\` (MCP \`epics {ref}\`); \`readyToClose:true\` means a person should close it — shown only to the epic's owner, or to everyone when the epic is unassigned and every one of its tickets is theirs.`,
+    );
   } else {
     lines.push(`This tracker has **no epic support** in agenthook (\`epics\` returns \`supported:false\`). Group work by naming instead; track each ticket on its own.`);
   }

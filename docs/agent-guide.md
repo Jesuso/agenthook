@@ -225,9 +225,14 @@ board disagree: `awaitingMerge` (open PR, board open), `mergedOpen` (PR merged, 
 it), `closedUnmerged` (PR closed without merging — re-run or close) and `openOnDone` (open PR on a done
 ticket — merge or close). A PR reason clears when the missing fact lands, or when you `dismiss` the
 ticket (until its next run); a done/merge webhook the receiver missed is re-asked with `recheck`. An `openOnDone` ticket counts as `done` **and** is listed in `needsYou`, so
-`needsYou` can be longer than `byStage.needsYou`. `readyToClose` is `true` when the epic is open, every
-ticket is `done` and `needsYou` is empty — a person has to close it on the tracker, agenthook never does; it's always `false` on a `live:false` read (the
-fallback can't see the tracker's open/closed state). It is never folded into Needs you — an epic is
+`needsYou` can be longer than `byStage.needsYou`. With `tracker.assigneeFilter` on (the default), the `epics`
+list itself is scoped: it includes an epic assigned to us, one with at least one of our tickets on it, or
+an unassigned epic with no tickets at all; an epic owned by someone else with none of our tickets on it is
+not listed, and its `{ref}` detail 404s the same as an unknown ref. `readyToClose` is `true` when the epic
+is open, every ticket is `done`, `needsYou` is empty, **and** the epic is assigned to us (or it's unassigned
+and every one of its tickets is ours) — a person has to close it on the tracker, agenthook never does; a
+mixed epic owned by someone else is listed but never `readyToClose`. It's always `false` on a `live:false`
+read (the fallback can't see the tracker's open/closed state). It is never folded into Needs you — an epic is
 not a ticket. `live:true` reads
 straight from the tracker (cached ~30 s; `fresh` bypasses); `live:false` means the receiver is down
 and this is a fallback built from tickets this profile itself ran (`refmeta`) — tickets that never
