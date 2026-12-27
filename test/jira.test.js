@@ -375,7 +375,7 @@ test("mapEpicFields: an Epic is itself an epic; a Story under an Epic gets .epic
 
 test("mapEpics / mapEpicTickets: status, done-category completion, subtasks dropped", async () => {
   const base = "https://acme.atlassian.net";
-  const alwaysOurs = async () => true;
+  const alwaysOurs = () => true;
   assert.deepEqual(
     await mapEpics([{ key: "A-1", fields: { summary: "E", status: { name: "In Progress", statusCategory: { key: "indeterminate" } } } }, { key: "A-9", fields: { summary: "Old", status: { name: "Done", statusCategory: { key: "done" } } } }], base, alwaysOurs),
     [
@@ -396,28 +396,6 @@ test("mapEpics / mapEpicTickets: status, done-category completion, subtasks drop
     [
       { ref: "A-2", displayId: "A-2", name: "S", completed: false, stage: "QA", url: `${base}/browse/A-2`, assignedToUs: true },
       { ref: "A-4", displayId: "A-4", name: "B", completed: true, stage: "Done", url: `${base}/browse/A-4`, assignedToUs: true },
-    ],
-  );
-});
-
-test("mapEpics: assignedToUs/hasAssignee reflect the issue's assignee accountId", async () => {
-  const base = "https://acme.atlassian.net";
-  const isOurs = async (accountId) => accountId === "me";
-  const epics = await mapEpics(
-    [
-      { key: "A-1", fields: { summary: "Mine", status: { name: "Open", statusCategory: { key: "new" } }, assignee: { accountId: "me" } } },
-      { key: "A-2", fields: { summary: "Theirs", status: { name: "Open", statusCategory: { key: "new" } }, assignee: { accountId: "them" } } },
-      { key: "A-3", fields: { summary: "Unassigned", status: { name: "Open", statusCategory: { key: "new" } } } },
-    ],
-    base,
-    isOurs,
-  );
-  assert.deepEqual(
-    epics.map((e) => [e.ref, e.assignedToUs, e.hasAssignee]),
-    [
-      ["A-1", true, true],
-      ["A-2", false, true],
-      ["A-3", false, false],
     ],
   );
 });

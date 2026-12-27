@@ -6,7 +6,9 @@ import "./_setup.js"; // first: isolate AGENTHOOK_HOME even for single-file `nod
 // than a stub that ignores its input.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createJiraAdapter } from "../src/trackers/jira.js";
+import { createJiraAdapter, mapEpics, mapEpicTickets } from "../src/trackers/jira.js";
+import { mapEpicTickets as asanaMapEpicTickets } from "../src/trackers/asana.js";
+import { mapProjectEpics } from "../src/trackers/github-projects.js";
 import { ok, withFetch, routed as asanaRouted } from "./_asana-helpers.js";
 import { adapter as githubAdapter } from "./_github-helpers.js";
 import { adapter as projectsAdapter, stubGraphql } from "./_github-projects-helpers.js";
@@ -258,3 +260,130 @@ test("github-projects: a sub-issue assigned to us (via real issueIsOurs/viewer) 
     console.warn = warn;
   }
 });
+
+// --- mappers: each one reads the row's assignee ---
+
+test("mapEpics: assignedToUs/hasAssignee reflect the issue's assignee accountId", async () => {
+  const base = "https://acme.atlassian.net";
+  const isOurs = (accountId) => accountId === "me";
+  const epics = await mapEpics(
+    [
+      { key: "A-1", fields: { summary: "Mine", status: { name: "Open", statusCategory: { key: "new" } }, assignee: { accountId: "me" } } },
+      { key: "A-2", fields: { summary: "Theirs", status: { name: "Open", statusCategory: { key: "new" } }, assignee: { accountId: "them" } } },
+      { key: "A-3", fields: { summary: "Unassigned", status: { name: "Open", statusCategory: { key: "new" } } } },
+    ],
+    base,
+    isOurs,
+  );
+  assert.deepEqual(
+    epics.map((e) => [e.ref, e.assignedToUs, e.hasAssignee]),
+    [
+      ["A-1", true, true],
+      ["A-2", false, true],
+      ["A-3", false, false],
+    ],
+  );
+});
+
+test("jira mapEpicTickets: assignedToUs follows each ticket's assignee", () => {
+  const rows = ["me", "them"].map((accountId, i) => ({ key: `A-${i}`, fields: { assignee: { accountId } } }));
+  assert.deepEqual(
+    mapEpicTickets(rows, "https://x", (id) => id === "me").map((t) => t.assignedToUs),
+    [true, false],
+  );
+});
+
+test("asana mapEpicTickets: assignedToUs follows each subtask's assignee", () => {
+  const rows = ["me", "them"].map((gid) => ({ gid, assignee: { gid }, memberships: [{ project: { gid: "P1" } }] }));
+  assert.deepEqual(
+    asanaMapEpicTickets(rows, "P1", undefined, (gid) => gid === "me").map((t) => t.assignedToUs),
+    [true, false],
+  );
+});
+
+test("github-projects mapProjectEpics: assignedToUs follows each epic's assignees", () => {
+  const items = ["me", "them"].map((login, number) => ({ issue: { __typename: "Issue", number, issueType: { name: "Epic" }, assignees: { nodes: [{ login }] } }, status: null }));
+  assert.deepEqual(
+    mapProjectEpics(items, "Epic", "epic", (issue) => /** @type {any} */ (issue).assignees.nodes[0].login === "me").map((e) => e.assignedToUs),
+    [true, false],
+  );
+});
+
+// --- a failing identity lookup is asked once per call, not once per row ---
+
+/** Run `call` with `respond` as fetch and logging muted. @param {(url: string, init: any) => any} respond @param {() => any} call */
+async function quietly(respond, call) {
+  const { fetch } = global;
+  const { warn, error } = console;
+  console.warn = console.error = () => {};
+  // @ts-ignore - test stub
+  global.fetch = async (url, init = {}) => respond(String(url), init);
+  try {
+    return await call();
+  } finally {
+    global.fetch = fetch;
+    Object.assign(console, { warn, error });
+  }
+}
+const reply = (body, status = 200) => ({ ok: status < 300, status, json: async () => body });
+
+for (const scoped of [true, false]) {
+  const lookups = scoped ? 1 : 0;
+  const owned = [!scoped, !scoped, !scoped];
+  const mode = scoped ? "on with a failing lookup: one lookup" : "off: no lookup";
+
+  test(`github: scoping ${mode} per epics call`, async () => {
+    let asked = 0;
+    const rows = [1, 2, 3].map((number) => ({ number, state: "open", type: { name: "Epic" }, assignees: [{ login: "me" }] }));
+    const respond = (u) => (u.endsWith("/user") ? (asked++, reply({}, 403)) : reply(rows));
+    const a = githubAdapter({ assigneeFilter: scoped });
+    for (const call of [() => a.listEpics?.(), () => a.listEpicTickets?.("9")]) {
+      asked = 0;
+      const out = await quietly(respond, call);
+      assert.deepEqual(out.map((r) => r.assignedToUs), owned);
+      assert.equal(asked, lookups);
+    }
+  });
+
+  test(`jira: scoping ${mode} per epics call`, async () => {
+    let asked = 0;
+    const issues = [1, 2, 3].map((n) => ({ key: `PROJ-${n}`, fields: { assignee: { accountId: "me" } } }));
+    const respond = (u) => {
+      if (u.includes("/myself")) return asked++, reply({}, 500);
+      if (u.includes("/project/PROJ")) return reply({ issueTypes: [{ name: "Epic", hierarchyLevel: 1 }] });
+      return reply({ isLast: true, issues });
+    };
+    const a = jiraRouted({ assigneeFilter: scoped });
+    for (const call of [() => a.listEpics?.(), () => a.listEpicTickets?.("PROJ-9")]) {
+      asked = 0;
+      const out = await quietly(respond, call);
+      assert.deepEqual(out.map((r) => r.assignedToUs), owned);
+      assert.equal(asked, lookups);
+    }
+  });
+
+  test(`github-projects: scoping ${mode} per epics call`, async () => {
+    const node = (number) => ({ id: `I_${number}`, number, state: "OPEN", issueType: { name: "Epic" }, repository: { nameWithOwner: "acme/repo" }, assignees: { nodes: [{ login: "me" }] } });
+    const cards = [10, 11, 12].map((n) => ({ id: `PVTI_${n}`, content: { __typename: "Issue", title: "E", url: "u", ...node(n) }, status: null }));
+    const { restore } = stubGraphql({ items: cards });
+    const inner = global.fetch;
+    let asked = 0;
+    const respond = (u, init) => {
+      const { query } = JSON.parse(String(init.body));
+      if (query.includes("viewer")) return asked++, reply({}, 500);
+      if (query.includes("subIssues")) return reply({ data: { node: { subIssues: { nodes: [20, 21, 22].map(node), pageInfo: { hasNextPage: false } } } } });
+      return inner(u, init);
+    };
+    try {
+      const a = projectsAdapter({ assigneeFilter: scoped });
+      for (const call of [() => a.listEpics?.(), () => a.listEpicTickets?.("10")]) {
+        asked = 0;
+        const out = await quietly(respond, call);
+        assert.deepEqual(out.map((r) => r.assignedToUs), owned);
+        assert.equal(asked, lookups);
+      }
+    } finally {
+      restore();
+    }
+  });
+}

@@ -161,7 +161,7 @@ test("isEpicIssue: typed, labelled (any case), custom type/label, plain parent i
 });
 
 test("mapEpics: typed + labelled fixtures each listed once (dedupe by number), PRs dropped, closed → status/completed", async () => {
-  const alwaysOurs = async () => true;
+  const alwaysOurs = () => true;
   const epics = await mapEpics(
     [
       { number: 1, title: "A", html_url: "ua", state: "open", type: { name: "Epic" } },
@@ -181,7 +181,7 @@ test("mapEpics: typed + labelled fixtures each listed once (dedupe by number), P
 });
 
 test("mapEpics: assignedToUs/hasAssignee come from the issue's assignee/assignees", async () => {
-  const notOurs = async () => false;
+  const notOurs = () => false;
   const epics = await mapEpics(
     [
       { number: 1, title: "A", html_url: "ua", state: "open", type: { name: "Epic" }, assignee: { login: "someone" } },
@@ -203,7 +203,7 @@ test("mapEpics: assignedToUs/hasAssignee come from the issue's assignee/assignee
 test("mapEpicTickets: in-pipeline stage, no-pipeline-label same-repo, other-repo, PR dropped, closed", async () => {
   const stageLabels = new Map([["agent:review", "agent:review"]]);
   const repoApiUrl = "https://api.github.com/repos/o/r";
-  const alwaysOurs = async () => true;
+  const alwaysOurs = () => true;
   const tickets = await mapEpicTickets(
     [
       { number: 10, title: "in pipeline", state: "open", repository_url: repoApiUrl, html_url: "https://github.com/o/r/issues/10", labels: [{ name: "agent:review" }] },

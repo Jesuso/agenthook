@@ -819,11 +819,13 @@ A **Digest** is an on-demand, agent-written summary of one profile ("Catch me up
 ### Epics data (built)
 Live epic data for the UI (epic #304, ADR 0003). Only the receiver holds the tracker credential, so
 the tracker read is the receiver's `epics` control op (`src/ops.js`); the UI server only relays it.
-- `GET /api/epics?profile=&tz=` → `{ at, live, supported, epics: EpicStats[] }` — every epic with
+- `GET /api/epics?profile=&tz=` → `{ at, live, supported, epics: EpicStats[] }` — every epic that is ours (the epic or one of its
+  tickets is assigned to us, or it is unassigned and empty; all of them with `assigneeFilter: false`), with
   `total`, `byStage` (backlog / running / needsYou / done / untracked — `done` is the board's word only,
   ADR 0008), `needsYou` refs (a done ticket with an open PR is listed too), `velocity`, `eta` and
   `readyToClose` (`src/epics.js` `epicStats`). `readyToClose` is `true` only when
-  `live:true` and the epic is open with every ticket done and none needing you — closing it
+  `live:true`, the epic is open with every ticket done and none needing you, and the epic is ours
+  (or unassigned with every ticket ours) — closing it
   is a person's call, never counted in the headline Needs you.
 - `GET /api/epics/<ref>?profile=&tz=` → `{ at, live, supported, epic }`, where `epic` is an
   `EpicStats` plus `tickets: (EpicTicket & { bucket, status })[]` — `status` is the ticket's local
