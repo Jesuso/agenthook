@@ -4,6 +4,20 @@
 
 - `src/epics.js` — pure `epicStats` (progress by bucket, needs-you, velocity, ETA) joining an `Epic` + its `EpicTicket`s with `src/reader/rows.js` `TicketRow`s and `src/reader/stats.js` `readHistory`; `isNeedsYou` mirrors `ui/src/summary.ts`; `ticketBucket` is the per-ticket decision, `epicDetail` adds it per ticket,
   `localEpics` groups `refmeta.epic` for the UI's receiver-down fallback, `EPIC_REF_RE` guards refs before any tracker URL. No I/O.
+- Assignee scoping (issue #923): `Epic.assignedToUs`/`hasAssignee` and `EpicTicket.assignedToUs` are
+  booleans each adapter computes from its own `isOurs`/`issueIsOurs` against data it already fetches
+  (no raw assignee id/login ever lands on these types, and no adapter makes an extra API call for
+  this). `epicVisible(epic, tickets)` — true when the epic is ours, one of its tickets is ours, or
+  it's unassigned with no tickets yet — filters the live list `src/ops.js`'s `epics` op builds; a
+  hidden epic's `{ref}` detail 404s like an unknown ref. `epicStats`' `readyToClose` additionally
+  requires the epic assigned to us, or unassigned with every ticket ours — a mixed epic owned by
+  someone else is listed but never `readyToClose`. Both fail closed: a missing/false field never
+  counts as ours, so an adapter that can't resolve its own identity (Asana `userGid` unset, GitHub
+  login/Jira accountId lookup throws) shows no epic as `readyToClose`. With `tracker.assigneeFilter:
+  false`, every adapter's `isOurs` already returns `true` unconditionally, so everything reads as
+  ours and the list/gate are unchanged from before #923. `localEpics` (the receiver-down fallback)
+  needs no filtering — it only ever holds refs this profile itself ran, and `live:false` already
+  keeps it out of `readyToClose`.
 - Each `EpicTicket` carries its own tracker web URL (`url`, null/absent when unknown) — never derived
   from the epic's URL. Each tracker's `mapEpicTickets`/`mapProjectEpicTickets` fills it from data its
   API already returns (Asana: `permalink_url`; GitHub: `html_url`; GitHub Projects v2: the sub-issue's

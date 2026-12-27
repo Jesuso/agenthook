@@ -60,23 +60,31 @@ export function mapEpicFields(fields, epicType, baseUrl) {
   return { isEpic, epic: { ref: parent.key, name: parent.fields?.summary ?? parent.key, url: `${baseUrl}/browse/${parent.key}`, displayId: parent.key } };
 }
 
-/** Search results → Epic[]. Status shown as Jira names it; completed = a done-category status. Pure.
- * @param {any[]} issues @param {string} baseUrl @returns {import('../types/tracker.js').Epic[]} */
-export function mapEpics(issues, baseUrl) {
-  return (Array.isArray(issues) ? issues : []).map((it) => ({
-    ref: it.key,
-    name: it.fields?.summary ?? it.key,
-    url: `${baseUrl}/browse/${it.key}`,
-    displayId: it.key,
-    status: it.fields?.status?.name ?? null,
-    completed: it.fields?.status?.statusCategory?.key === "done",
-  }));
+/** Search results → Epic[]. Status shown as Jira names it; completed = a done-category status.
+ * @param {any[]} issues @param {string} baseUrl @param {(accountId: string|null|undefined) => boolean} isOurs
+ * @returns {import('../types/tracker.js').Epic[]} */
+export function mapEpics(issues, baseUrl, isOurs) {
+  const out = [];
+  for (const it of Array.isArray(issues) ? issues : []) {
+    out.push({
+      ref: it.key,
+      name: it.fields?.summary ?? it.key,
+      url: `${baseUrl}/browse/${it.key}`,
+      displayId: it.key,
+      status: it.fields?.status?.name ?? null,
+      completed: it.fields?.status?.statusCategory?.key === "done",
+      assignedToUs: isOurs(it.fields?.assignee?.accountId),
+      hasAssignee: it.fields?.assignee?.accountId != null,
+    });
+  }
+  return out;
 }
 
 /** An epic's children (search of `parent = KEY`) → EpicTicket[]. Subtasks (hierarchy level < 0)
- * are dropped; stage = the issue's status name. Pure.
- * @param {any[]} issues @param {string} baseUrl @returns {import('../types/tracker.js').EpicTicket[]} */
-export function mapEpicTickets(issues, baseUrl) {
+ * are dropped; stage = the issue's status name.
+ * @param {any[]} issues @param {string} baseUrl @param {(accountId: string|null|undefined) => boolean} isOurs
+ * @returns {import('../types/tracker.js').EpicTicket[]} */
+export function mapEpicTickets(issues, baseUrl, isOurs) {
   /** @type {import('../types/tracker.js').EpicTicket[]} */
   const out = [];
   for (const it of Array.isArray(issues) ? issues : []) {
@@ -88,6 +96,7 @@ export function mapEpicTickets(issues, baseUrl) {
       completed: it.fields?.status?.statusCategory?.key === "done",
       stage: it.fields?.status?.name ?? null,
       url: `${baseUrl}/browse/${it.key}`,
+      assignedToUs: isOurs(it.fields?.assignee?.accountId),
     });
   }
   return out;
@@ -298,6 +307,20 @@ export function createJiraAdapter(cfg, store) {
       console.error(`[myself] could not resolve our accountId (failing closed):`, e.message);
       return false;
     }
+  }
+  /** isOurs as a sync predicate for the epic mappers: our identity is resolved once per
+   * call, so a failing lookup isn't retried for every row (nothing is ours then).
+   * @returns {Promise<(id: string|null|undefined) => boolean>} */
+  async function epicOwnership() {
+    if (!scopeToUser) return () => true;
+    /** @type {string|null} */
+    let me = null;
+    try {
+      me = await ourAccountId();
+    } catch (e) {
+      console.error(`[myself] could not resolve our accountId (failing closed):`, e.message);
+    }
+    return (id) => id != null && id === me;
   }
   /** Is this comment author the token owner? STRICT and independent of assigneeFilter
    * (unlike isOurs): an `@agent` resume only counts from our own identity. An
@@ -626,15 +649,15 @@ export function createJiraAdapter(cfg, store) {
     ownership: ownedByUs,
 
     // Every epic of the project (issue type at hierarchy level 1, or `tracker.epicType`), any
-    // status. Read-only, so not assignee-scoped. [] when the project has no epic type or on an API
-    // error (fail-open, logged).
+    // status, assignee-scoped like everything else (isOurs). [] when the project has no epic
+    // type or on an API error (fail-open, logged).
     async listEpics() {
       const names = await findEpicTypeNames();
       if (!names.length) return [];
       try {
         const types = names.map((n) => `"${n.replace(/"/g, '\\"')}"`).join(", ");
         const jql = `${pc.projectKey ? `project = "${pc.projectKey}" AND ` : ""}issuetype in (${types}) ORDER BY created DESC`;
-        return mapEpics(await searchAll(jql, "summary,status,issuetype"), baseUrl);
+        return mapEpics(await searchAll(jql, "summary,status,issuetype,assignee"), baseUrl, await epicOwnership());
       } catch (e) {
         console.warn(`[epics] listEpics failed: ${e.message} — returning []`);
         return [];
@@ -647,7 +670,7 @@ export function createJiraAdapter(cfg, store) {
     async listEpicTickets(epicRef) {
       if (!ISSUE_KEY_RE.test(epicRef)) return [];
       try {
-        return mapEpicTickets(await searchAll(`parent = "${epicRef}" ORDER BY created ASC`, "summary,status,issuetype"), baseUrl);
+        return mapEpicTickets(await searchAll(`parent = "${epicRef}" ORDER BY created ASC`, "summary,status,issuetype,assignee"), baseUrl, await epicOwnership());
       } catch (e) {
         console.warn(`[epics] listEpicTickets(${epicRef}) failed: ${e.message} — returning []`);
         return [];

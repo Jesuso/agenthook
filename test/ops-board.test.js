@@ -267,8 +267,8 @@ function epicAdapter() {
       async listEpics() {
         calls.listEpics++;
         return [
-          { ref: "E1", name: "Epic one", url: "u1", status: null, completed: false },
-          { ref: "E2", name: "Epic two", url: "u2", status: "On track", completed: false },
+          { ref: "E1", name: "Epic one", url: "u1", status: null, completed: false, assignedToUs: true, hasAssignee: true },
+          { ref: "E2", name: "Epic two", url: "u2", status: "On track", completed: false, assignedToUs: true, hasAssignee: true },
         ];
       },
       /** @param {string} ref */
@@ -353,6 +353,24 @@ test("epics: an adapter without epic readers → supported:false, no throw", asy
   assert.deepEqual({ ...list, at: undefined }, { at: undefined, live: true, supported: false, epics: [] });
   const one = await ops.epics({ ref: "E1" });
   assert.deepEqual({ ...one, at: undefined }, { at: undefined, live: true, supported: false, epic: null });
+});
+test("epics: the live list is filtered by epicVisible — an epic owned by someone else with no ticket of ours is hidden, and its {ref} detail 404s like an unknown ref", async () => {
+  const adapter = {
+    async listEpics() {
+      return [
+        { ref: "E1", name: "Mine", url: "u1", status: null, completed: false, assignedToUs: true, hasAssignee: true },
+        { ref: "E2", name: "Theirs", url: "u2", status: null, completed: false, assignedToUs: false, hasAssignee: true },
+      ];
+    },
+    /** @param {string} ref */
+    async listEpicTickets(ref) {
+      return ref === "E2" ? [{ ref: "21", name: "c", completed: false, stage: null, assignedToUs: false }] : [];
+    },
+  };
+  const { ops } = setup({ adapter });
+  const r = await ops.epics({});
+  assert.deepEqual(r.epics.map((/** @type {any} */ e) => e.ref), ["E1"], "E2 is owned by someone else and none of its tickets are ours");
+  await assert.rejects(ops.epics({ ref: "E2" }), /no epic E2/, "a hidden epic's detail 404s like an unknown ref");
 });
 test("epics {ref}: per-ticket bucket + status; unknown ref → no epic; unsafe ref never reaches the adapter", async () => {
   const { adapter, calls } = epicAdapter();
