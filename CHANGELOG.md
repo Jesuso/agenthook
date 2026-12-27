@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+- Fix: with `overlapGuard` on, a red-CI bounce that hit the `changes` rework cap (turning into a
+  terminal `fail`) never released the ref's file-overlap lock or its `held` entry — every ref
+  whose predicted paths overlapped it stayed stuck in `overlap_held` forever, with no operator
+  command to free it. `bounceCi`'s fail cleanup now clears the held entry and leaves the pipeline
+  (releasing the lock and re-intaking any waiter), matching every other terminal path (#924).
 - Fix: `start` with the native cloudflared ingress in quick-tunnel mode could fail boot: `up()`
   returned the new `*.trycloudflare.com` URL as soon as the tunnel connected, before the hostname
   resolved on the public internet, so the tracker's webhook handshake failed and boot treated it

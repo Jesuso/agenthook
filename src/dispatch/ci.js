@@ -5,7 +5,7 @@ import { disableAutoMergeOnBounce } from "../auto-merge.js";
 
 /** @param {import('./context.js').DispatchState & import('./routing.js').Routing & import('./verdict.js').VerdictOps} ctx */
 export function createCi(ctx) {
-  const { cfg, adapter, store, emit, forge, busy, stepIndex, guardChanges } = ctx;
+  const { cfg, adapter, store, emit, forge, busy, stepIndex, guardChanges, leavePipeline } = ctx;
   /**
    * Bounce a task with a red PR back to `b.target` NOW, from the step it rests in —
    * through the changes guard (so maxAttempts caps it). A task not downstream of the
@@ -62,6 +62,8 @@ export function createCi(ctx) {
       store?.clearFindings(ref);
       store?.clearRepo(ref);
       store?.clearSummaries(ref);
+      store?.clearHeld(ref);
+      leavePipeline(ref);
     }
   }
 
