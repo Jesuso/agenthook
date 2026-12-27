@@ -343,6 +343,22 @@ test("ensureSnapshot: a fetch failure runs from the local default branch and rep
   }
 });
 
+test("ensureSnapshot: a repo without an origin runs from the local default branch and says why", async () => {
+  const s = setup();
+  try {
+    g(s.repoPath, ["remote", "remove", "origin"]);
+    const snap = await ensureSnapshot(s.cfg, "12", "triage", s.cfg.repos[0]);
+    try {
+      assert.equal(snap.base.ref, "master");
+      assert.equal(snap.fetchError, "no origin remote");
+    } finally {
+      removeSnapshot(s.cfg, snap.dir, s.cfg.repos[0]);
+    }
+  } finally {
+    fs.rmSync(s.root, { recursive: true, force: true });
+  }
+});
+
 test("pruneSnapshots: removes a leftover snapshot dir and prunes its git worktree admin entry", async () => {
   const s = setup();
   try {

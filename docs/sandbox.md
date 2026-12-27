@@ -70,13 +70,13 @@ come from `gh auth git-credential` (GitHub, needs `GH_TOKEN`/`GITHUB_TOKEN`) or 
 
 | Inside the container | Source | Notes |
 |----------------------|--------|-------|
-| the worktree (same path as on the host) | the run's worktree | read-write; read-only for a no-worktree step (the repo itself) |
-| nothing at each gitignored path of the repo, for a no-worktree step | `/dev/null` (file) or an empty read-only tmpfs (dir) | your checkout holds `.env`, `agenthook.config.json`, `logs/` and other ignored files a fresh worktree never has; each is masked, as are the profile's config and the `.env` beside it. Untracked files that aren't ignored stay visible. A checkout git can't list, or one with more than 500 ignored paths, fails the run with `sandbox setup failed: …` |
+| the worktree (same path as on the host) | the run's worktree | read-write; read-only for a no-worktree step (a snapshot of the default branch under `<stateDir>/snapshots/`, or the repo itself with `liveCheckout: true` or when the snapshot can't be created) |
+| nothing at each gitignored path of the repo, for a no-worktree step running in the repo itself (`liveCheckout`, or a failed snapshot) | `/dev/null` (file) or an empty read-only tmpfs (dir) | your checkout holds `.env`, `agenthook.config.json`, `logs/` and other ignored files a fresh worktree never has; each is masked, as are the profile's config and the `.env` beside it. Untracked files that aren't ignored stay visible. A snapshot holds committed files only, so it has nothing to mask. A checkout git can't list, or one with more than 500 ignored paths, fails the run with `sandbox setup failed: …` |
 | the repo's common git dir | `<repo>/.git` | read-write (commits, refs); read-only for a no-worktree step |
 | `<repo>/.git/config`, `<repo>/.git/hooks` | host | **read-only** overlays — an agent can't plant a hook the host runs |
 | the run's verdict dir | `<dataDir>/verdicts/run-<ref>-<step>/` | fresh per run, removed after the verdict is read |
 | `/home/agent` (HOME) | `<stateDir>/sandbox-home/<run>/` | fresh per run (0700), removed when the run ends |
-| `/home/agent/.claude/projects/<mangled>` | host `~/.claude/projects/<mangled worktree>`; for a no-worktree step `<stateDir>/sandbox-transcripts/<mangled repo>` | the transcript, so `follow` / `sessions` still work. A no-worktree step never gets the host dir for your main checkout: that holds your own Claude sessions and auto-memory |
+| `/home/agent/.claude/projects/<mangled>` | host `~/.claude/projects/<mangled worktree>`; for a no-worktree step `<stateDir>/sandbox-transcripts/<mangled cwd>` (the snapshot, or the repo) | the transcript, so `follow` / `sessions` still work. A no-worktree step never gets the host dir for your main checkout: that holds your own Claude sessions and auto-memory |
 | `/home/agent/.claude/settings.json` | written fresh, from the host's `~/.claude/settings.json` | only when the profile's `attribution` is unset and your host file has an `attribution`/`includeCoAuthoredBy` preference: just those keys, nothing else of your settings (no permissions, hooks, env, …). See [`attribution`](configuration.md) |
 
 The container runs as your uid (docker `--user`, podman `--userns=keep-id`), with

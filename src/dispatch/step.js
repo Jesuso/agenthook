@@ -178,7 +178,8 @@ export function createStep(ctx) {
       language: cfg.language,
       nonce: newNonce(),
       ...(remoteCtx ? { remote: remoteCtx } : {}),
-      ...(cfg.multiRepo ? { repo: { id: repo.id, path: repo.path } } : {}),
+      // A snapshot run names the snapshot it sits in: the checkout may be stale (and isn't mounted in a sandbox).
+      ...(cfg.multiRepo ? { repo: { id: repo.id, path: snapshotDir ?? repo.path } } : {}),
     });
     let prompt = standing ? `${standing}\n\n=== TICKET ===\n\n${base}` : base;
 
@@ -362,7 +363,7 @@ export function createStep(ctx) {
     // Pacing (finish.js): a remote run's subscription-quota reading is the worker's, not paced
     // by this hub (#689). `sandboxed` here also covers a remote run — its verdict needs the same
     // untrusted-writer guard finish.js applies before trusting a container's.
-    return finishStep(job, { step, spawnStep, harnessField, task, repo, hasWorktree, cwd: remote ? cwd : undefined, verdictFile: localVerdictFile, findings, logPath, model, startedAt, maxMinutes, agent, refused, preflightDown, spawnError, unreachable, sshConfigFailure, noOutput, apiDown, errorLine, agentEnv, energyRun, code, result, quota: remote ? null : quota, turnStats, timedOut, sandboxed: executor.name !== "host", remote, hubWorktree: hasWorktree ? worktree : undefined, branch, sandboxReport, headSha, lastText, repair, deduced, gate });
+    return await finishStep(job, { step, spawnStep, harnessField, task, repo, hasWorktree, cwd: remote ? cwd : undefined, verdictFile: localVerdictFile, findings, logPath, model, startedAt, maxMinutes, agent, refused, preflightDown, spawnError, unreachable, sshConfigFailure, noOutput, apiDown, errorLine, agentEnv, energyRun, code, result, quota: remote ? null : quota, turnStats, timedOut, sandboxed: executor.name !== "host", remote, hubWorktree: hasWorktree ? worktree : undefined, branch, sandboxReport, headSha, lastText, repair, deduced, gate });
     } finally {
       // Repair/gate turns above resume the same session in the same cwd, so the snapshot must
       // outlive them — removed only once this run (clean exit, fail, timeout, cancel, spawn

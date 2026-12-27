@@ -15,9 +15,15 @@ const ENV = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT
 const g = (cwd, args) => execFileSync("git", args, { cwd, env: ENV, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 const OK = { outcome: "advance", reason: "ok" };
 
+const promptSidecar = (/** @type {string} */ dir) => {
+  const name = fs.readdirSync(dir).find((n) => n.endsWith("-triage-42.prompt.md"));
+  assert.ok(name, fs.readdirSync(dir).join());
+  return fs.readFileSync(path.join(dir, name), "utf8");
+};
+
 /** A checkout one commit behind its origin, plus a dispatcher over it.
- * @param {{steps?: any[], cfg?: any, forge?: any, script?: string}} [o] */
-function setup({ steps, cfg: over, forge, script } = {}) {
+ * @param {{steps?: any[], cfg?: any, forge?: any, script?: string, multi?: boolean}} [o] */
+function setup({ steps, cfg: over, forge, script, multi } = {}) {
   const root = fs.realpathSync(tmpDir());
   const origin = path.join(root, "origin.git");
   const repo = path.join(root, "repo");
@@ -41,7 +47,7 @@ function setup({ steps, cfg: over, forge, script } = {}) {
   const state = path.join(root, "state");
   const h = heldHarness({
     steps: steps || [{ id: "triage", kind: "triage" }, { id: "code", createsWorktree: true }, { id: "review" }, { id: "done", manual: true }],
-    cfg: { claudeBin: bin, repoPath: repo, worktreePrefix: path.join(root, "wts"), stateDir: state, ...over },
+    cfg: { claudeBin: bin, repoPath: repo, worktreePrefix: path.join(root, "wts"), stateDir: state, ...(multi ? { multiRepo: true, repos: [{ id: "ios", path: repo, match: [], default: true }] } : {}), ...over },
     forge,
   });
   const seen = () => {
@@ -78,12 +84,23 @@ test("snapshot run: the cwd has origin's new file and isn't the checkout; the ch
     assert.equal(g(s.repo, ["branch", "--list", "agent/*"]), "");
     assert.deepEqual(prLookups, []);
     assert.equal(s.events.some((e) => e.event === "snapshot_stale_base"), false);
-    const sidecar = fs.readdirSync(s.dir).find((n) => n.endsWith("-triage-42.prompt.md"));
-    assert.ok(sidecar, fs.readdirSync(s.dir).join());
-    assert.doesNotMatch(fs.readFileSync(path.join(s.dir, sidecar), "utf8"), /Worktree:/);
+    assert.doesNotMatch(promptSidecar(s.dir), /Worktree:/);
     // A later no-worktree step for the same ref still has no worktree: a snapshot again.
     await s.go("review");
     assert.ok(s.seen().cwd.startsWith(path.join(s.state, "snapshots") + path.sep));
+  } finally {
+    s.cleanup();
+  }
+});
+
+test("snapshot run: a multi-repo prompt names the snapshot, not the stale checkout", async () => {
+  const s = setup({ multi: true });
+  try {
+    await s.go("triage");
+    const { cwd } = s.seen();
+    const prompt = promptSidecar(s.dir);
+    assert.ok(prompt.includes(`\nRepo: ios (${cwd})\n`), prompt);
+    assert.ok(!prompt.includes(`(${s.repo})`));
   } finally {
     s.cleanup();
   }

@@ -116,7 +116,8 @@ A pipeline step can state what its agent needs. Both keys are optional, and neit
 - `allow.commands`: the only commands the agent may run. Each entry is a command **prefix** with
   a word-boundary match (`"npm test"` covers `npm test` and `npm test -- foo`).
 - `allow.paths`: where the agent may **write**, as gitignore-style globs relative to the run's
-  cwd (the worktree, or the main checkout on a no-worktree step). Reads inside the cwd stay
+  cwd (the worktree; on a no-worktree step a snapshot of the default branch, or the main checkout
+  with `liveCheckout: true` or when the snapshot can't be created). Reads inside the cwd stay
   allowed. With no `allow.paths`, only the verdict file is writable, which suits a reviewer.
 - `deny.commands`: commands the agent may never run. `deny.paths`: globs it may never read or
   write.
