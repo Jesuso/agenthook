@@ -553,15 +553,25 @@ export function createOps(deps) {
     // Acknowledge a failed/cancelled ticket or a PR row (`prNeeds`): a `dismissed` event; the
     // ticket and board are untouched. The next re-run brings a PR row back. Anything else — an
     // unknown, idle or done ref, and one already dismissed since its last re-run — is refused,
-    // writing nothing.
+    // writing nothing. A failed/cancelled ref also leaves the pipeline, freeing any leftover
+    // overlapGuard lock; a `prNeeds` row keeps its lock (it may still be mid-pipeline).
     dismiss: write("dismiss", async (args) => {
       const ref = needString(args.ref, "ref");
       refuseIfBusy(ref, "dismiss", "answer it with release, or abandon it with cancel");
       const { rows, events } = readRecheckState(cfg);
       const row = rows.find((r) => r.ref === ref);
-      if (row?.status === "failed" || row?.status === "cancelled" || row?.prNeeds) {
+      const rested = row?.status === "failed" || row?.status === "cancelled";
+      if (rested || row?.prNeeds) {
+        let releasedLock = false;
+        if (rested) {
+          const hadLock = !!store.getLock(ref);
+          // before `dismissed`: a release that throws leaves the ref dismissable again
+          leavePipeline?.(ref);
+          // checked after: with the guard off a stale lock is left alone
+          releasedLock = hadLock && !store.getLock(ref);
+        }
         emit("dismissed", ref, "", { by: "operator" });
-        return { ref, dismissed: true };
+        return { ref, dismissed: true, ...(releasedLock ? { releasedLock } : {}) };
       }
       // Already dismissed? Reverse-scan the tail until the ref's last re-run (a re-run stands:
       // the earlier dismiss no longer counts).

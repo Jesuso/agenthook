@@ -56,7 +56,7 @@ export async function dismiss(args) {
     usage("agenthook dismiss <ref>");
     return;
   }
-  await send(args, "dismiss", { ref }, { timeoutMs: liveTimeoutMs("dismiss"), plain: (r) => console.log(`${r.ref} dismissed`) });
+  await send(args, "dismiss", { ref }, { timeoutMs: liveTimeoutMs("dismiss"), plain: (r) => console.log(`${r.ref} dismissed${r.releasedLock ? ", released its file-overlap lock" : ""}`) });
 }
 
 /** `agenthook retry <ref>` — re-run a failed task's failed step. @param {OpArgs} args */

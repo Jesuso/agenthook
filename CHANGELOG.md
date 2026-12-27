@@ -6,6 +6,9 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+- Added: `dismiss` on a failed or cancelled task also frees a leftover `overlapGuard` lock and
+  re-offers the tasks waiting on it (result `releasedLock: true`). A PR row keeps its lock (#930).
+
 ## [0.17.0] — 2026-12-26
 
 - Changed: a step without `createsWorktree` (triage, and any other no-worktree step) ran in the

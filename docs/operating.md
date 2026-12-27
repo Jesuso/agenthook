@@ -232,7 +232,7 @@ See [events.md](events.md) for every field; this just says what to do.
 | `blocked` | answer with `@agent` on the ticket, or `release` |
 | `failed` | inspect the run log, then `retry` (the dashboard's **Re-run**) or `dismiss` |
 | `move_refused` | ticket is stuck in its stage — fix ownership/assignment, or move it by hand |
-| `overlap_held` | wait for `overlap_released`, or reprioritise the blocker |
+| `overlap_held` | wait for `overlap_released`, or reprioritise the blocker; if the blocker rests failed or cancelled, `dismiss` it to free its lock |
 | `epic_changed` | re-read `epics` — the cached read was dropped |
 
 `epic_changed` is **hidden by default** (like `coalesced`/`digest_start`/`digest_end`/`summary_end`) — name it
