@@ -146,7 +146,8 @@ Each lives behind its own one-interface adapter. See `docs/agenthook-v2.md` for 
   checkout (`repo.path`) — the main checkout is never pulled, checked out or reset, only the fetch's
   remote-tracking ref changes. A step can opt out with `liveCheckout: true` to keep the old
   behaviour (uncommitted changes and installed deps visible, at the cost of a stale checkout). A
-  fetch failure falls back to the local default branch and emits `snapshot_stale_base`; the step
+  fetch failure falls back to the local default branch (a failed `worktree add` to the live
+  checkout) and emits `snapshot_stale_base`; the step
   still runs, never held or failed for it. **No implicit polling**: forward motion is event-driven,
   crash recovery reads local `running.json` only, and the only board poll is the explicit
   `agenthook reconcile` command (which also asks the forge for PRs merged while down) — with **one narrow exception**: a step that sets a queue-stage key

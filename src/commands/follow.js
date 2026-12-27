@@ -4,9 +4,11 @@
 // auto-picks the newest dispatched transcript (its first turn carries the engine
 // marker "=== TICKET ===", which a hand-run session won't have).
 //
-// Transcripts live under the agent's launch-cwd mangle: the repo root for steps without
-// a worktree (a sandboxed one: under the state dir), the task's worktree for the rest. So it searches, per repo (or only the one
-// `--repo <id>` names), the repo mangle plus every worktree mangle under the repo's base.
+// Transcripts live under the agent's launch-cwd mangle: the task's worktree, or for a step
+// without one a default-branch snapshot under the state dir (#925; the repo root for a
+// `liveCheckout` step). A sandboxed run in a cwd it doesn't own keeps them under the state dir
+// too. So it searches, per repo (or only the one `--repo <id>` names), the repo mangle plus
+// every worktree and snapshot mangle under their bases.
 // The transcript layout comes from each agent adapter the profile runs (`sessions`,
 // src/agents/): the profile's and every step's own `agent`.
 //
@@ -21,6 +23,7 @@ import { spawn } from "node:child_process";
 import { loadConfig } from "../config/load.js";
 import { registryDir } from "../config/locations.js";
 import { worktreeDir } from "../paths.js";
+import { snapshotBase } from "../worktree.js";
 import { reposOf } from "../repos.js";
 import { sessionAgents } from "../sessions.js";
 import { getAgent } from "../agents/index.js";
@@ -31,7 +34,8 @@ import { profileDir, resolveRunLog } from "../reader/run-logs.js";
 
 /** Transcript dirs that exist for the given repos, per agent the profile runs: each repo's
  * root transcript dir, plus the transcript dir of every cwd under its worktree base
- * (`<base>/<ref>`, or `<base>/<repo.id>/<ref>` multi-repo — the adapter's `cwdDirs`).
+ * (`<base>/<ref>`, or `<base>/<repo.id>/<ref>` multi-repo — the adapter's `cwdDirs`) and under
+ * its snapshot base (no-worktree steps; a sandboxed one's receiver-owned dirs too).
  * Deduped, in search order. Throws when no agent of the profile keeps transcripts.
  * @param {import('../types/config.js').Config} cfg @param {import('../types/config.js').RepoConfig[]} repos
  * @returns {{ dirs: string[], searched: string[], files: {id: string, file: string}[] }}
@@ -55,6 +59,21 @@ export function transcriptDirs(cfg, repos) {
       const under = sessions.cwdDirs(cfg.multiRepo ? path.join(worktreeDir(cfg, repo), repo.id) : worktreeDir(cfg, repo));
       searched.push(under.searched);
       for (const d of under.dirs) if (!dirs.has(d)) dirs.set(d, sessions);
+      if (!cfg.stateDir) continue;
+      const snapshots = sessions.cwdDirs(snapshotBase(cfg, repo));
+      searched.push(snapshots.searched);
+      for (const d of snapshots.dirs) if (!dirs.has(d)) dirs.set(d, sessions);
+      if (cfg.sandbox && sessions.sandboxTranscriptDir) {
+        // Receiver-owned dirs named by the snapshot cwd's mangle: match on the base's prefix.
+        const like = sessions.sandboxTranscriptDir(cfg.stateDir, snapshotBase(cfg, repo));
+        const parent = path.dirname(like);
+        const prefix = `${path.basename(like)}-`;
+        searched.push(path.join(parent, `${prefix}*`));
+        for (const name of fs.existsSync(parent) ? fs.readdirSync(parent) : []) {
+          const d = path.join(parent, name);
+          if (name.startsWith(prefix) && !dirs.has(d)) dirs.set(d, sessions);
+        }
+      }
     }
   }
   return { dirs: [...dirs.keys()], searched, files: [...dirs].flatMap(([d, sessions]) => sessions.files(d)) };

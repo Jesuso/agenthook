@@ -89,6 +89,23 @@ test("follow transcriptDirs: a sandboxed profile also searches the receiver-owne
   assert.deepEqual(transcriptDirs({ ...cfg, sandbox: undefined }, cfg.repos).dirs, [], "unsandboxed: not searched");
 });
 
+test("follow transcriptDirs: finds a no-worktree run's snapshot transcript, host and sandboxed (#925)", async () => {
+  const { transcriptDirs } = await import("../src/commands/follow.js");
+  const { sandboxClaudeProjectDir } = await import("../src/paths.js");
+  const { snapshotPath } = await import("../src/worktree.js");
+  const stateDir = path.join(HOME, "snap-state");
+  const cfg = /** @type {any} */ ({ repoPath: "/v/snap", worktreePrefix: "/v/snap-wt", stateDir, repos: [{ id: "default", path: "/v/snap", match: [], default: true }] });
+  const snap = snapshotPath(cfg, "7", "triage", cfg.repos[0]);
+  const host = claudeProjectDir(snap);
+  const sbx = sandboxClaudeProjectDir(stateDir, snap);
+  writeTranscript(host, "h1");
+  writeTranscript(sbx, "s1");
+  assert.deepEqual(transcriptDirs(cfg, cfg.repos).dirs, [host], "unsandboxed: the host dir only");
+  const got = transcriptDirs({ ...cfg, sandbox: { type: "docker" } }, cfg.repos);
+  assert.deepEqual(got.dirs, [host, sbx]);
+  assert.deepEqual(got.files.map((x) => x.id).sort(), ["h1", "s1"]);
+});
+
 test("sessionAgents: a harness's agent counts too, so follow/resume find runs it switched (#619)", () => {
   const names = (/** @type {any} */ cfg) => sessionAgents(cfg).map((a) => a.name);
   const base = { agent: "claude", pipeline: [{ id: "code" }] };

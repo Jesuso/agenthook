@@ -13,7 +13,8 @@ All notable changes to this project are documented here. The format is based on
   branch instead (removed again on every exit path); the live checkout itself is never pulled,
   checked out or reset. A fetch failure falls back to the local default branch and emits a
   `snapshot_stale_base` event rather than holding the ticket. New step key `liveCheckout: true`
-  opts a step back into the old behaviour (#925).
+  opts a step back into the old behaviour. `agenthook follow` searches the snapshot transcript
+  dirs too (#925).
 - Fix: with `overlapGuard` on, a red-CI bounce that hit the `changes` rework cap (turning into a
   terminal `fail`) never released the ref's file-overlap lock or its `held` entry — every ref
   whose predicted paths overlapped it stayed stuck in `overlap_held` forever, with no operator

@@ -216,8 +216,12 @@ export async function ensureWorktree(cfg, ref, repo = primaryRepo(cfg)) {
  * `worktreeDir` so it can never collide with an agent worktree (`agent/<ref>`'s own path).
  * @param {import('./types/config.js').Config} cfg @param {string} ref @param {string} stepId @param {import('./types/config.js').RepoConfig} [repo] */
 export function snapshotPath(cfg, ref, stepId, repo = primaryRepo(cfg)) {
-  return path.join(cfg.stateDir, "snapshots", repo.id, `${safeRef(ref)}-${safeRef(stepId)}`);
+  return path.join(snapshotBase(cfg, repo), `${safeRef(ref)}-${safeRef(stepId)}`);
 }
+
+/** The dir holding one repo's snapshots (`follow` searches it for their transcripts too).
+ * @param {import('./types/config.js').Config} cfg @param {import('./types/config.js').RepoConfig} [repo] */
+export const snapshotBase = (cfg, repo = primaryRepo(cfg)) => path.join(cfg.stateDir, "snapshots", repo.id);
 
 /**
  * A detached, read-only snapshot worktree of the repo's default branch for a no-worktree step
@@ -266,7 +270,7 @@ export function removeSnapshot(cfg, dir, repo = primaryRepo(cfg)) {
  * @param {import('./types/config.js').Config} cfg */
 export function pruneSnapshots(cfg) {
   for (const repo of reposOf(cfg)) {
-    const base = path.join(cfg.stateDir, "snapshots", repo.id);
+    const base = snapshotBase(cfg, repo);
     try {
       fs.rmSync(base, { recursive: true, force: true });
     } catch (e) {

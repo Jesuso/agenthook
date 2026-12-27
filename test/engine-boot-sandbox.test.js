@@ -6,16 +6,19 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import http from "node:http";
 import { createServe } from "../src/engine/boot.js";
 import { createStore } from "../src/store/index.js";
+import { ensureSnapshot, listWorktrees } from "../src/worktree.js";
 
-/** @param {{check?: () => Promise<any>, reap?: () => Promise<{containers: string[], networks: string[], runs: string[]}>}} sb */
-function harness(sb) {
+/** @param {{check?: () => Promise<any>, reap?: () => Promise<{containers: string[], networks: string[], runs: string[]}>}} sb @param {Record<string, unknown>} [over] extra config */
+function harness(sb, over = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ah-boot-sbx-"));
   const cfg = /** @type {any} */ ({
     name: "p", stateKey: "p", provider: "local", stateDir: dir, dataDir: dir, logDir: path.join(dir, "logs"), port: 0,
     pipeline: [{ id: "code" }], publicUrlFile: path.join(dir, "public_url.txt"), pidFile: path.join(dir, "server.pid"), controlSock: path.join(dir, "c.sock"),
+    ...over,
   });
   const store = createStore(dir);
   /** @type {string[]} */
@@ -54,7 +57,7 @@ function harness(sb) {
     state.control?.close();
     state.server.close();
   };
-  return { serve, store, order, advanced, emitted, cleanup };
+  return { serve, cfg, store, order, advanced, emitted, cleanup };
 }
 
 /** Run `fn` with console.log/error captured. @param {() => Promise<any>} fn */
@@ -139,5 +142,24 @@ test("boot: a reap failure is logged and recovery continues", async () => {
     assert.equal(h.advanced.length, 1);
   } finally {
     h.cleanup();
+  }
+});
+
+test("boot: a snapshot left by a crashed receiver is removed and its git worktree entry pruned (#925)", async () => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "ah-boot-snap-"));
+  const git = (/** @type {string[]} */ ...a) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: repo, stdio: "pipe" });
+  git("init", "-q", "-b", "master");
+  git("commit", "-q", "--allow-empty", "-m", "one");
+  const h = harness({}, { repoPath: repo });
+  try {
+    const { dir } = await ensureSnapshot(h.cfg, "7", "triage");
+    assert.equal(listWorktrees(h.cfg, repo).length, 2);
+    const { result } = await captured(() => h.serve());
+    assert.equal(result, undefined, String(result?.stack));
+    assert.equal(fs.existsSync(dir), false);
+    assert.equal(listWorktrees(h.cfg, repo).length, 1);
+  } finally {
+    h.cleanup();
+    fs.rmSync(repo, { recursive: true, force: true });
   }
 });

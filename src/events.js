@@ -92,9 +92,9 @@ export const HIDDEN_BY_DEFAULT = new Set(["coalesced", "digest_start", "digest_e
  *             `networks` (counts), `runs` (the distinct "<ref>/<step>" values the removed containers' labels named, best-effort,
  *             may be empty); not in the sinks' default set)
  *           | snapshot_stale_base (#925: a no-worktree step's read-only default-branch snapshot could not be based on a
- *             freshly fetched origin/<default> — offline, auth, timeout, no origin, missing remote ref, or the snapshot
- *             worktree itself failed to create — so it ran from the local default branch instead; `base`, `sha`, `reason`;
- *             the step itself is never held or failed for it)
+ *             freshly fetched origin/<default> — offline, auth, timeout, no origin, missing remote ref — so it ran from
+ *             the local default branch; if the snapshot worktree itself failed to create it ran in the live checkout
+ *             (`base` "repoPath"); `base`, `sha`, `reason`; the step itself is never held or failed for it)
  *   ref   — task ref (provider-native id)
  *   step  — pipeline step id
  *

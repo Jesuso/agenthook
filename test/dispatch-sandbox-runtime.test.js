@@ -83,6 +83,8 @@ test("sandbox e2e: a no-worktree claude step (triage) mounts nothing under the h
   // step runs in (and mounts) the operator's own checkout.
   const h = sandboxHarness([{ id: "triage", liveCheckout: true, env: { CLAUDE_CODE_OAUTH_TOKEN: "tok" } }, { id: "done", manual: true }]);
   g(h.repo, ["worktree", "remove", "--force", path.join(h.root, "wts", "42")]); // no worktree yet: cwd = the main checkout
+  fs.writeFileSync(path.join(h.repo, ".gitignore"), "secret.env\n");
+  fs.writeFileSync(path.join(h.repo, "secret.env"), "x");
   try {
     await h.go("triage");
     assert.equal(h.advanced[0]?.outcome, "advance");
@@ -93,6 +95,7 @@ test("sandbox e2e: a no-worktree claude step (triage) mounts nothing under the h
     assert.ok(!srcs.some((/** @type {string} */ s) => s === hostClaude || s.startsWith(hostClaude + path.sep)), srcs.join("\n"));
     assert.ok(srcs.includes(path.join(h.state, "sandbox-transcripts", h.repo.replace(/[^A-Za-z0-9]/g, "-"))), "the receiver-owned transcript dir");
     assert.ok(run.some((/** @type {string} */ x) => x === `type=bind,src=${h.repo},dst=${h.repo},readonly`), "the main checkout, read-only");
+    assert.ok(run.some((/** @type {string} */ x) => x.includes(`dst=${path.join(h.repo, "secret.env")},`)), "the checkout mask still applies");
   } finally {
     h.restore();
   }
@@ -101,6 +104,10 @@ test("sandbox e2e: a no-worktree claude step (triage) mounts nothing under the h
 test("sandbox e2e: a no-worktree claude step (triage), without liveCheckout, runs in a snapshot of the default branch, not the live checkout (#925)", async () => {
   const h = sandboxHarness([{ id: "triage", env: { CLAUDE_CODE_OAUTH_TOKEN: "tok" } }, { id: "done", manual: true }]);
   g(h.repo, ["worktree", "remove", "--force", path.join(h.root, "wts", "42")]); // no agent worktree yet
+  // A clean snapshot has nothing gitignored to mask, so point the profile config (which the masks
+  // always include when under cwd) at a committed file inside it: a mask mount would show up.
+  const snap = path.join(h.state, "snapshots", "default", "42-triage");
+  h.cfg.configPath = path.join(snap, "a");
   try {
     await h.go("triage");
     assert.equal(h.advanced[0]?.outcome, "advance");
@@ -108,10 +115,10 @@ test("sandbox e2e: a no-worktree claude step (triage), without liveCheckout, run
     assert.ok(run, "the runtime client was spawned");
     const srcs = run.flatMap((/** @type {string} */ x, /** @type {number} */ i) => (x === "--mount" ? [run[i + 1].split(",")[1].slice("src=".length)] : []));
     assert.ok(!srcs.includes(h.repo), "never mounts the live checkout");
-    const snapshotBase = path.join(h.state, "snapshots");
-    const snapshotSrc = srcs.find((/** @type {string} */ s) => s.startsWith(snapshotBase + path.sep));
-    assert.ok(snapshotSrc, srcs.join("\n"));
-    assert.equal(fs.existsSync(snapshotSrc), false, "the snapshot was removed again after the run");
+    const gitDir = path.join(h.repo, ".git");
+    for (const dir of [snap, gitDir]) assert.ok(run.includes(`type=bind,src=${dir},dst=${dir},readonly`), `${dir} read-only\n${run.join("\n")}`);
+    assert.ok(!run.some((/** @type {string} */ x) => x.includes(`dst=${path.join(snap, "a")}`)), "no checkout masks");
+    assert.equal(fs.existsSync(snap), false, "the snapshot was removed again after the run");
   } finally {
     h.restore();
   }
